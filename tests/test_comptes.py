@@ -1,5 +1,5 @@
 """Connexion et gestion des comptes, sur l'émulateur Firebase."""
-from conftest import AUTH, PROJET, appel, essai, login
+from conftest import AUTH, PROJET, appel, attendre_envoi, essai, login
 
 
 def comptes_admin(pg):
@@ -94,8 +94,9 @@ def test_zone_producteur_retrouvee_apres_rechargement(page):
     comptes_admin(page)
     fiche(page, "EARL Exemple").locator("[data-act=uNewZone]").click()
     page.wait_for_function("!!zoneById('PR2')")
+    attendre_envoi(page)
     page.reload()
-    page.wait_for_function("typeof zoneById === 'function' && !!zoneById('PR2')")
+    page.wait_for_function("S.reg === 'ok' && !!zoneById('PR2')")
     assert page.evaluate("zoneById('PR2').owner") == "EARL Exemple"
 
 

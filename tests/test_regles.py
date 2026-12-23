@@ -72,3 +72,34 @@ def test_le_reste_est_ferme(comptes):
     jeton = comptes["fab@exemple.fr"][1]
     assert lire("autre/1", jeton) == 403
     assert ecrire("autre/1", {"a": 1}, jeton) == 403
+
+
+def test_reglages_proteges(comptes):
+    j = {k: v[1] for k, v in comptes.items()}
+    art = {"name": "Carton", "cat": "emb", "zones": ["B1A"]}
+    assert ecrire("articles/1", art, j["fab@exemple.fr"]) == 200
+    # Jamais de prix dans un article, même par un administrateur : tout le monde lit les articles.
+    assert ecrire("articles/2", {**art, "prix": 3}, j["fab@exemple.fr"]) == 403
+    for ident in ("marie", "earl.exemple"):
+        assert lire("articles/1", j[ident]) == 200
+        for chemin in ("articles/1", "articles/3", "conds/1", "zones/B1A", "plans/1", "reglages/etat"):
+            assert ecrire(chemin, art, j[ident]) == 403 or chemin == "articles/1", (ident, chemin)
+        assert appel(f"{BASE}/articles/1?updateMask.fieldPaths=name", champs({"name": "Autre"}), jeton=j[ident], method="PATCH")[0] == 403
+        assert appel(f"{BASE}/articles/1", jeton=j[ident], method="DELETE")[0] == 403
+    assert lire("articles/1", j["parti"]) == 403
+    assert lire("articles/1", None) == 403
+    assert ecrire("articles/4", {**art, "pending": True}, j["marie"]) == 200
+    assert ecrire("articles/5", {**art, "pending": True}, j["earl.exemple"]) == 403
+    assert ecrire("photos/1", {"img": "data:image/png;base64,AAAA"}, j["marie"]) == 200
+    assert ecrire("photos/1", {"img": "data:image/png;base64,AAAA"}, j["earl.exemple"]) == 403
+    assert ecrire("photos/1", {"img": "A" * 400001}, j["marie"]) == 403
+
+
+def test_producteur_ne_lit_que_ses_zones(comptes):
+    jeton = comptes["earl.exemple"][1]
+    for z in ("PR1", "PR9"):
+        assert ecrire("zones/" + z, {"name": z, "page": 0}, comptes["fab@exemple.fr"][1]) == 200
+    assert lire("zones/PR1", jeton) == 200
+    assert lire("zones/PR9", jeton) == 403
+    assert lire("zones", jeton) == 403
+    assert lire("plans", jeton) == 403

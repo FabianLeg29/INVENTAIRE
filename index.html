@@ -337,8 +337,7 @@ const S = {
   ],
   counts: {},
   lines: [],
-  extra: {},
-  nextId: 100
+  extra: {}
 };
 
 S.plans = [
@@ -351,10 +350,8 @@ S.articles.push(...EMBX);
 S.campaigns = [
   { id: 1, name: 'Inventaire au 30/09/2026', date: '2026-09-30', status: 'closed', openedBy: 'Comptabilité', closedBy: 'Comptabilité', closedAt: '30/09/2026',
     snap: { counts: Object.fromEntries(ETQ.map((a) => ['IMP|' + a.id, a.prev.qty])), lines: [], zones: [['IMP', 'done', 'Reprise fichier étiquettes']], extra: {}, prices: Object.fromEntries(ETQ.map((a) => [a.id, a.prix])),
-      conds: {}, arts: Object.fromEntries(ETQ.map((a) => [a.id, [a.name, a.ref, a.unit, a.pcs, a.cat, a.fam]])), note: 'Reprise de l’inventaire étiquettes (PDF) : étiquettes uniquement.' } },
-  { id: 2, name: 'Inventaire au 31/12/2026', date: '2026-12-31', status: 'open', openedBy: 'Comptabilité', openedAt: '19/11/2026' }
+      conds: {}, arts: Object.fromEntries(ETQ.map((a) => [a.id, [a.name, a.ref, a.unit, a.pcs, a.cat, a.fam]])), note: 'Reprise de l’inventaire étiquettes (PDF) : étiquettes uniquement.' } }
 ];
-S.campId = 2;
 const FAMS = { CART: 'Cartons', CBOIS: 'Caisses bois', CPLA: 'Caisses plastique', PAL: 'Palettes et plats', FIL: 'Filets et poches', UVC: 'Barquettes et fourreaux', BIG: 'Big bags et palox', WG: 'Étiquettes WG', 'G+': 'Étiquettes G+', ADH: 'Adhésives', RUB: 'Rubans et bandes', AUT: 'Autres emballages' };
 const famOf = (a) => a.fam || 'AUT';
 // Reconnaissance par photo masquée : elle a besoin d'un petit serveur qui détient la clé (voir CLAUDE.md).
@@ -381,12 +378,12 @@ const isMine = (z) => z.status === 'busy' && z.who === S.user;
 const zoneArticles = (zid) => {
   if (isProd()) return S.articles.filter((a) => (S.me.arts || []).includes(a.id)).map((a) => ({ a, added: false }));
   const base = S.articles.filter((a) => a.zones.includes(zid)).map((a) => ({ a, added: false }));
-  const ex = (S.extra[zid] || []).filter((id) => !base.some((b) => b.a.id === id)).map((id) => ({ a: artById(id), added: true }));
+  const ex = (S.extra[zid] || []).filter((id) => !base.some((b) => b.a.id === id)).map((id) => ({ a: artById(id), added: true })).filter((x) => x.a);
   return base.concat(ex);
 };
 const needsValidation = (l) => !!l.condId && hasQty(l);
 const pendingValidation = () => S.lines.filter((l) => needsValidation(l) && !l.validated).length;
-function toast(msg) { S.toast = msg; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = ''; render(); }, 2400); }
+function toast(msg) { S.toast = msg; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { S.toast = ''; const el = $('.toast'); if (el) el.remove(); }, 3200); }
 
 const I = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
@@ -405,8 +402,8 @@ const I = {
 
 /* ---------- Rendu ---------- */
 function photoBtn(a) {
-  const inner = a.photo ? `<img src="${a.photo}" alt="">` : `${I.cam}<span>Photo</span>`;
-  return `<button class="photo" data-act="photo" data-id="${a.id}" aria-label="${a.photo ? 'Changer la photo' : 'Ajouter une photo'} de ${esc(artLabel(a))}">${inner}</button>`;
+  const inner = photoDe(a) ? `<img src="${a.photo}" alt="">` : `${I.cam}<span>Photo</span>`;
+  return `<button class="photo" data-act="photo" data-id="${a.id}" ${isProd() ? 'disabled' : ''} aria-label="${a.photo ? 'Changer la photo' : 'Ajouter une photo'} de ${esc(artLabel(a))}">${inner}</button>`;
 }
 function tagHTML(a, added) {
   let t = a.cat === 'mp' ? `<span class="tag mp">Produit</span>` : `<span class="tag emb">Emballage</span>`;
@@ -595,7 +592,7 @@ function panelZone() {
 function othersList(others) {
   if (!others.length) return '<div class="small muted">Aucun article trouvé.</div>';
   const one = (a) => `<button class="pick" data-act="addExisting" data-id="${a.id}" style="margin-bottom:8px">
-    <span>${a.photo ? `<img src="${a.photo}" alt="" style="width:56px;height:40px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--line);float:left;margin-right:10px">` : ''}<b>${esc(artLabel(a))}</b><br><span class="item-meta">${esc(a.ref)}${a.inv ? ' · inv. ' + esc(a.inv) : ''} · prévu en ${a.zones.join(', ') || 'aucune zone'}</span></span><span class="plus" aria-hidden="true">+</span></button>`;
+    <span>${photoDe(a) ? `<img src="${a.photo}" alt="" style="width:56px;height:40px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--line);float:left;margin-right:10px">` : ''}<b>${esc(artLabel(a))}</b><br><span class="item-meta">${esc(a.ref)}${a.inv ? ' · inv. ' + esc(a.inv) : ''} · prévu en ${a.zones.join(', ') || 'aucune zone'}</span></span><span class="plus" aria-hidden="true">+</span></button>`;
   if (S.addCat !== 'emb') return others.map(one).join('');
   return Object.keys(FAMS).map((f) => { const g = others.filter((a) => famOf(a) === f); return g.length ? `<div class="group-title" style="margin:8px 0 6px">${FAMS[f]} (${g.length})</div>` + g.map(one).join('') : ''; }).join('');
 }
@@ -694,7 +691,7 @@ function sheetReco() {
     const inZone = a && zoneArticles(S.zoneId).some((x) => x.a.id === a.id);
     body = `<img class="reco-img" src="${r.img}" alt="Photo prise">
       ${r.read ? `<div class="small muted">Texte lu : « ${esc(r.read)} »</div>` : ''}
-      ${a ? `<div class="reco-card"><div class="row" style="align-items:center">${a.photo ? `<img src="${a.photo}" alt="" style="width:72px;height:56px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--line)">` : ''}<span class="conf ${esc(c.conf)}">Confiance ${esc(c.conf)}</span></div>
+      ${a ? `<div class="reco-card"><div class="row" style="align-items:center">${photoDe(a) ? `<img src="${a.photo}" alt="" style="width:72px;height:56px;object-fit:contain;background:#fff;border-radius:8px;border:1px solid var(--line)">` : ''}<span class="conf ${esc(c.conf)}">Confiance ${esc(c.conf)}</span></div>
         <div class="item-name">${esc(a.name)}</div><div class="item-meta">${esc(a.ref)} · ${a.cat === 'mp' ? 'Produit' : FAMS[famOf(a)]}</div>
         <div class="small muted">${esc(c.why)}</div>
         ${inZone ? '' : '<span class="tag flag">Pas prévu dans cette zone : il y sera ajouté</span>'}</div>
@@ -954,9 +951,10 @@ function renameZone(oldId, newId) {
   newId = newId.trim().toUpperCase().replace(/\s+/g, '');
   if (!newId || newId === oldId) return false;
   if (zoneById(newId)) { toast('Le code ' + newId + ' existe déjà.'); return false; }
+  if (!codeZoneOk(newId)) { toast('Code de zone : 10 caractères maximum, lettres sans accent et chiffres.'); return false; }
   zoneById(oldId).id = newId;
   S.articles.forEach((a) => { a.zones = a.zones.map((z) => z === oldId ? newId : z); });
-  S.users.forEach((u) => { if (u.zones) u.zones = u.zones.map((z) => z === oldId ? newId : z); });
+  S.users.filter((u) => u.zones.includes(oldId)).forEach((u) => saveUser(u.uid, { zones: u.zones.map((z) => z === oldId ? newId : z) }));
   S.lines.forEach((l) => { if (l.zoneId === oldId) l.zoneId = newId; });
   Object.keys(S.counts).forEach((k) => { if (k.startsWith(oldId + '|')) { S.counts[newId + k.slice(oldId.length)] = S.counts[k]; delete S.counts[k]; } });
   if (S.extra[oldId]) { S.extra[newId] = S.extra[oldId]; delete S.extra[oldId]; }
@@ -999,12 +997,12 @@ function nextQuarter(after) {
 }
 const frDate = (iso) => iso ? iso.split('-').reverse().join('/') : '';
 function storageReport() {
-  let photos = 0; S.articles.forEach((a) => { if (a.photo) photos += Math.round(a.photo.length * 0.75); });
-  const plans = S.plans.reduce((t, p) => t + Math.round((p.img || '').length * 0.75), 0);
+  let photos = 0; S.articles.forEach((a) => { if (a.photo || a.photoV) photos += a.photo ? a.photo.length : 20000; });
+  const plans = S.plans.reduce((t, p) => t + (p.img || '').length, 0);
   const ref = bytes({ a: S.articles.map((a) => Object.assign({}, a, { photo: undefined })), c: S.conds, z: S.zones, u: S.users, p: S.plans.map((p) => Object.assign({}, p, { img: undefined })) });
   const cur = bytes(snapshot());
   const arch = S.campaigns.filter((c) => c.snap).reduce((t, c) => t + bytes(c.snap), 0);
-  return { photos, plans, ref, cur, arch, db: ref + cur + arch };
+  return { photos, plans, ref, cur, arch, db: ref + cur + arch + photos + plans };
 }
 function viewCampaigns() {
   const oc = openCamp();
@@ -1038,7 +1036,7 @@ function viewCampaigns() {
     <div class="small">Base de données estimée : <b>${fmtB(r.db)}</b> sur 1 Go (limite Firebase)</div>
     <div class="meter" style="width:100%;height:12px"><span style="width:${Math.min(100, pct)}%"></span></div>
     <div class="small muted">Paramétrage ${fmtB(r.ref)} · campagne en cours ${fmtB(r.cur)} · archives ${fmtB(r.arch)}. Une campagne archivée pèse environ ${fmtB(perCamp)} : à 4 campagnes par an, la limite est très loin (plus de ${fmtN(Math.floor(GO / perCamp / 1000) * 1000)} campagnes).</div>
-    <div class="small muted">Photos (${fmtB(r.photos)}) et plans (${fmtB(r.plans)}) : enregistrés en petit format dans la base, une seule fois par article, jamais copiés dans les campagnes.</div>
+    <div class="small muted">Photos (environ ${fmtB(r.photos)}) et plans (${fmtB(r.plans)}) : enregistrés en petit format dans la base, une seule fois par article, jamais copiés dans les campagnes.</div>
   </div>`;
 }
 /* ---------- Connexion et comptes (Firebase) ---------- */
@@ -1053,7 +1051,7 @@ const FB_CONFIG = {
 };
 // Firebase exige une adresse : « marie » devient « marie@… » en coulisses. Aucun courrier n'y arrive.
 const ID_DOMAINE = 'inventaire-leg.firebaseapp.com';
-const FB = { auth: null, db: null, app2: null, stopMe: null, stopUsers: null };
+const FB = { auth: null, db: null, app2: null, stopMe: null, stopUsers: null, stops: [], stopsZ: {}, prixVu: {}, enCours: 0 };
 const parMail = (role) => role === 'admin' || role === 'responsable';
 const rolesPour = (role) => (parMail(role) ? ['admin', 'responsable'] : ['compteur', 'producteur']).filter((k) => k !== 'admin' || isAdmin() || role === 'admin');
 const userById = (uid) => S.users.find((u) => u.uid === uid);
@@ -1084,7 +1082,7 @@ function startAuth() {
   FB.db = app.firestore();
   if (window.INV_EMULATEUR) FB.db.useEmulator('127.0.0.1', 8080);
   FB.auth.onAuthStateChanged((user) => {
-    stopListen();
+    stopListen(); stopReglages(); viderDonnees();
     S.auth = user ? 'load' : 'out';
     S.me = null; S.user = ''; S.users = []; S.zoneId = null; S.sheet = null; S.nu = null; S.placing = null; S.imp = null; S.viewCamp = null; S.lgBusy = false;
     if (user) FB.stopMe = FB.db.collection('users').doc(user.uid).onSnapshot((d) => onProfil(user, d), (e) => refuse(fbErreur(e)));
@@ -1112,7 +1110,8 @@ function onProfil(user, d) {
   if (!avant) { S.view = 'plan'; S.zoneId = null; }
   if (!avant || avant.role !== u.role) listenUsers();
   if (isProd()) S.users = [u];
-  zonesProducteurs(); render();
+  if (!avant || avant.role !== u.role) listenReglages(); else if (isProd() && S.reg === 'ok') listenMesZones();
+  if (avant) renderDoux(); else render();
 }
 function listenUsers() {
   if (FB.stopUsers) FB.stopUsers();
@@ -1123,16 +1122,8 @@ function listenUsers() {
   FB.stopUsers = (isResp() ? col : col.where('role', '==', 'compteur')).onSnapshot((q) => {
     const list = q.docs.map(lireProfil).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
     if (JSON.stringify(list) === JSON.stringify(S.users)) return;
-    S.users = list; zonesProducteurs(); render();
+    S.users = list; renderDoux();
   }, (e) => toast(fbErreur(e)));
-}
-// Tant que les zones ne sont pas enregistrées (étape 2), celles des producteurs sont recréées depuis leur compte.
-function zonesProducteurs() {
-  S.users.filter((u) => u.role === 'producteur').forEach((u) => u.zones.forEach((id) => {
-    const z = zoneById(id);
-    if (!z) S.zones.push({ id, page: 0, owner: u.societe, name: 'Stock ' + u.societe, x: 0, y: 0, w: 0, h: 0, status: 'free', who: '', auto: true });
-    else if (z.auto && z.owner !== u.societe) { z.owner = u.societe; z.name = 'Stock ' + u.societe; }
-  }));
 }
 function saveUser(uid, patch) {
   return FB.db.collection('users').doc(uid).update(patch).catch((e) => toast(fbErreur(e)));
@@ -1198,6 +1189,217 @@ function viewLogin() {
     <button class="btn primary block" data-act="login" ${S.lgBusy || S.auth === 'ko' ? 'disabled' : ''}>${S.lgBusy ? 'Connexion…' : 'Se connecter'}</button>
     <button class="btn ghost block" style="margin-top:10px" data-act="forgot" ${S.auth === 'ko' ? 'disabled' : ''}>Mot de passe oublié ?</button>`}
   </div></div>`;
+}
+/* ---------- Réglages enregistrés (Firebase) ---------- */
+// Principe : les écrans modifient S (articles, conds, zones, plans) comme avant. Après chaque action, planSync() compare S
+// avec « FB.vu » (dernier état connu de la base) et n'envoie que les champs modifiés. À l'inverse, un changement venu d'un
+// autre appareil est recopié dans S, sauf sur les champs en cours de modification ici.
+let dernierId = 0;
+const newId = () => (dernierId = Math.max(dernierId + 1, Date.now() * 100 + Math.floor(Math.random() * 100)));
+const codeZoneOk = (v) => /^[A-Z0-9][A-Z0-9+_-]{0,9}$/.test(v);
+const imageOk = (v) => typeof v === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '';
+const pareil = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b));
+const sansVide = (o) => { const r = {}; Object.entries(o).forEach(([k, v]) => { if (v !== undefined && k[0] !== '_') r[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v; }); return r; };
+const nombre = (v) => Number(v) || 0;
+const COLS = {
+  articles: {
+    cle: Number, ecrit: () => !isProd(), neuf: (id) => Object.assign({ id, zones: [] }, prixVu(id)),
+    out: ({ id, prix, photo, prev, ...r }) => sansVide(Object.assign(r, prev ? { prev: { qty: prev.qty } } : {})),
+    put: (a, k, v) => {
+      if (k === 'photoV') { if (a.photoV !== v) delete a.photo; a.photoV = v; }
+      else if (k === 'prev') a.prev = v && Object.assign({}, a.prev, { qty: nombre(v.qty) });
+      else if (k === 'zones') a.zones = (v || []).filter(codeZoneOk);
+      else if (k === 'pcs') a.pcs = nombre(v) || 1;
+      else if (k === 'cat') a.cat = CATS[v] ? v : 'emb';
+      else if (k === 'fam') a.fam = FAMS[v] ? v : undefined;
+      else a[k] = v;
+    }
+  },
+  conds: {
+    cle: Number, ecrit: isAdmin, neuf: (id) => ({ id }), out: ({ id, ...r }) => sansVide(r),
+    put: (c, k, v) => { c[k] = k === 'name' ? String(v) : nombre(v); }
+  },
+  zones: {
+    // status et who (qui compte quoi) ne sont pas des réglages : ils seront enregistrés avec les comptages.
+    cle: String, ecrit: isResp, neuf: (id) => ({ id, status: 'free', who: '' }),
+    out: ({ id, status, who, pts, ...r }) => sansVide(Object.assign(r, pts ? { pts: JSON.stringify(pts) } : {})),
+    put: (z, k, v) => {
+      if (k === 'pts') { if (v) z.pts = JSON.parse(v).map((f) => f.map((q) => q.map(nombre))); else delete z.pts; }
+      else z[k] = 'xywh'.includes(k) || k === 'page' ? nombre(v) : v;
+    }
+  },
+  plans: {
+    cle: Number, ecrit: isResp, neuf: (id) => ({ id, name: '', img: '', box: [0, 0, 1, 1], fit: '' }), out: ({ id, ...r }) => sansVide(r),
+    put: (p, k, v) => { p[k] = k === 'img' ? imageOk(v) : k === 'box' ? v.map(nombre) : k === 'fit' ? (/^matrix\([\d .-]+\)$/.test(v) ? v : '') : v; }
+  }
+};
+const nomsCols = Object.keys(COLS);
+const prixVu = (id) => { const v = FB.prixVu[id]; return v ? Object.assign({ prix: nombre(v.p) }, v.v !== undefined ? { prev: { val: nombre(v.v) } } : {}) : {}; };
+const prixDe = (a) => sansVide({ p: a.prix || undefined, v: a.prev && a.prev.val !== undefined ? a.prev.val : undefined });
+function viderDonnees() {
+  nomsCols.forEach((c) => { S[c] = []; });
+  S.counts = {}; S.lines = []; S.extra = {}; S.imports = [];
+  FB.vu = Object.fromEntries(nomsCols.map((c) => [c, new Map()])); FB.prixVu = {};
+  FB.photosDemandees = new Set(); clearTimeout(FB.tSync); FB.tSync = null; S.reg = 'load';
+}
+const DEPART = JSON.parse(JSON.stringify(Object.fromEntries(nomsCols.map((c) => [c, S[c]])))); // réglages du prototype, pour la première mise en route
+viderDonnees();
+
+function stopReglages() { (FB.stops || []).forEach((f) => f()); FB.stops = []; Object.values(FB.stopsZ || {}).forEach((f) => f()); FB.stopsZ = {}; }
+function listenReglages() {
+  stopReglages(); viderDonnees();
+  let lance = false;
+  FB.stops.push(FB.db.collection('reglages').doc('etat').onSnapshot({ includeMetadataChanges: true }, (d) => {
+    if (d.exists && !lance) { lance = true; listenCols(); }
+    else if (!d.exists && !d.metadata.fromCache && S.reg === 'load') { S.reg = 'vide'; render(); }
+  }, erreurLecture));
+}
+const erreurLecture = (e) => { console.error(e); S.regErr = /permission-denied/.test(e.code || '') ? 'La base refuse l’accès aux réglages. Les règles Firebase sont-elles à jour ?' : fbErreur(e); render(); };
+function listenCols() {
+  const attend = new Set();
+  const pret = (k) => { if (attend.delete(k) && !attend.size) { S.reg = 'ok'; S.regErr = ''; if (!planById(S.planPage) && S.plans[0]) S.planPage = S.plans[0].id; render(); } else if (S.reg === 'ok') renderDoux(); };
+  const opt = { includeMetadataChanges: true };
+  const cols = isProd() ? ['articles', 'conds'] : nomsCols;
+  cols.forEach((c) => attend.add(c)); if (isAdmin()) attend.add('prix'); if (isProd()) attend.add('mesZones');
+  // Les prix d'abord : ils sont dans un document à part, que seuls les administrateurs peuvent lire.
+  if (isAdmin()) FB.stops.push(FB.db.collection('prix').doc('articles').onSnapshot(opt, (d) => {
+    recevoirPrix(d.data() || {}); if (!d.metadata.fromCache) pret('prix');
+  }, erreurLecture));
+  cols.forEach((c) => FB.stops.push(FB.db.collection(c).onSnapshot(opt, (q) => {
+    const ch = q.docChanges(); ch.forEach((x) => recevoir(c, x.doc.id, x.type === 'removed' ? null : x.doc.data()));
+    if (ch.length) S[c].sort((a, b) => nombre(a.o) - nombre(b.o));
+    if (ch.length || (!q.metadata.fromCache && attend.has(c))) { if (!q.metadata.fromCache) pret(c); else if (S.reg === 'ok') renderDoux(); }
+  }, erreurLecture)));
+  if (isProd()) { listenMesZones(); pret('mesZones'); }
+}
+// Un producteur ne lit que ses propres zones, une par une.
+function listenMesZones() {
+  Object.keys(FB.stopsZ).forEach((id) => { if (!S.me.zones.includes(id)) { FB.stopsZ[id](); delete FB.stopsZ[id]; recevoir('zones', id, null); } });
+  S.me.zones.filter((id) => !FB.stopsZ[id]).forEach((id) => {
+    FB.stopsZ[id] = FB.db.collection('zones').doc(id).onSnapshot((d) => { recevoir('zones', id, d.exists ? d.data() : null); if (S.reg === 'ok') renderDoux(); }, erreurLecture);
+  });
+}
+function recevoir(c, cle, loin) {
+  const C = COLS[c], id = C.cle(cle), vu = FB.vu[c], avant = vu.get(id);
+  if (c === 'zones' && !codeZoneOk(id)) return;
+  if (!loin) {
+    vu.delete(id); S[c] = S[c].filter((x) => x.id !== id);
+    if (c === 'zones' && S.placing === id) S.placing = null;
+    if (c === 'articles') { S.lines = S.lines.filter((l) => l.artId !== id); Object.keys(S.counts).forEach((k) => { if (k.endsWith('|' + id)) delete S.counts[k]; }); Object.keys(S.extra).forEach((z) => { S.extra[z] = S.extra[z].filter((x) => x !== id); }); }
+    return;
+  }
+  let it = S[c].find((x) => x.id === id);
+  if (!it && avant) { vu.set(id, loin); return; } // supprimé ici, pas encore envoyé
+  if (!it) { it = C.neuf(id); S[c].push(it); }
+  const ici = C.out(it), enCours = [];
+  new Set(Object.keys(ici).concat(Object.keys(loin))).forEach((k) => {
+    const modifieIci = avant && !pareil(ici[k], avant[k]);
+    if (modifieIci) enCours.push(k); else if (!pareil(ici[k], loin[k])) C.put(it, k, loin[k]);
+  });
+  // Référence = ce qui vient d'être lu (après nettoyage), sauf pour les champs modifiés ici et pas encore envoyés.
+  const ref = C.out(it); enCours.forEach((k) => { if (k in loin) ref[k] = loin[k]; else delete ref[k]; });
+  vu.set(id, ref);
+}
+function recevoirPrix(loin) {
+  const avant = FB.prixVu; FB.prixVu = loin;
+  S.articles.forEach((a) => {
+    if (!pareil(prixDe(a), avant[a.id] || {})) return; // prix en cours de modification ici
+    const v = prixVu(a.id); a.prix = v.prix || 0; if (a.prev) a.prev.val = v.prev ? v.prev.val : undefined;
+  });
+}
+function planSync() { if (S.reg !== 'ok' || FB.tSync) return; FB.tSync = setTimeout(() => { FB.tSync = null; syncNow().catch(() => {}); }, 500); }
+function syncNow() {
+  if (S.reg !== 'ok' || !S.me) return Promise.resolve();
+  clearTimeout(FB.tSync); FB.tSync = null;
+  const ops = [], suppr = firebase.firestore.FieldValue.delete(), prix = {};
+  nomsCols.forEach((c) => {
+    const C = COLS[c], vu = FB.vu[c]; if (!C.ecrit()) return;
+    const ref = (id) => FB.db.collection(c).doc(String(id)), ids = new Set();
+    S[c].forEach((it) => {
+      ids.add(it.id); if (it.o === undefined) it.o = newId();
+      const ici = C.out(it), avant = vu.get(it.id);
+      if (!avant) ops.push((b) => b.set(ref(it.id), ici));
+      else {
+        const p = {}; Object.keys(ici).forEach((k) => { if (!pareil(ici[k], avant[k])) p[k] = ici[k]; });
+        Object.keys(avant).forEach((k) => { if (!(k in ici)) p[k] = suppr; });
+        if (!Object.keys(p).length) return;
+        ops.push((b) => b.update(ref(it.id), p));
+      }
+      vu.set(it.id, ici);
+    });
+    [...vu.keys()].filter((id) => !ids.has(id)).forEach((id) => {
+      if (c === 'articles') { if (vu.get(id).photoV) ops.push((b) => b.delete(FB.db.collection('photos').doc(String(id)))); if (FB.prixVu[id]) prix[id] = suppr; }
+      vu.delete(id); ops.push((b) => b.delete(ref(id)));
+    });
+  });
+  if (isAdmin()) {
+    S.articles.forEach((a) => { const v = prixDe(a); if (!pareil(v, FB.prixVu[a.id] || {})) { prix[a.id] = { p: v.p === undefined ? suppr : v.p, v: v.v === undefined ? suppr : v.v }; FB.prixVu = Object.assign({}, FB.prixVu, { [a.id]: v }); } });
+    if (Object.keys(prix).length) ops.push((b) => b.set(FB.db.collection('prix').doc('articles'), prix, { merge: true }));
+  }
+  const lots = [];
+  for (let i = 0; i < ops.length; i += 400) { const b = FB.db.batch(); ops.slice(i, i + 400).forEach((f) => f(b)); lots.push(suivre(b.commit())); }
+  return Promise.all(lots);
+}
+// Compte les envois en cours, pour prévenir si on ferme la page trop tôt.
+function suivre(p) {
+  FB.enCours = (FB.enCours || 0) + 1; voirSync();
+  return p.catch((e) => { console.error(e); toast('Non enregistré. ' + fbErreur(e)); throw e; }).finally(() => { FB.enCours--; voirSync(); });
+}
+function voirSync() { const el = document.getElementById('sync'); if (el) el.textContent = FB.enCours ? ' · enregistrement…' : ''; }
+window.addEventListener('beforeunload', (e) => { if (FB.tSync) syncNow().catch(() => {}); if (FB.enCours) { e.preventDefault(); e.returnValue = ''; } });
+
+// Photos : un document par photo, chargé seulement quand elle s'affiche. photoV change à chaque nouvelle photo.
+function setPhoto(a, img) {
+  if (!imageOk(img)) { toast('Photo illisible.'); return; }
+  a.photo = img; a.photoV = newId();
+  suivre(FB.db.collection('photos').doc(String(a.id)).set({ img })).catch(() => {});
+}
+function photoDe(a) {
+  if (a.photo || !a.photoV) return a.photo || '';
+  const k = a.id + '|' + a.photoV;
+  if (!FB.photosDemandees.has(k)) {
+    FB.photosDemandees.add(k); (FB.filePhotos = FB.filePhotos || []).push([a.id, a.photoV]);
+    clearTimeout(FB.tPhotos); FB.tPhotos = setTimeout(chargerPhotos, 60);
+  }
+  return '';
+}
+async function chargerPhotos() {
+  const file = FB.filePhotos; FB.filePhotos = [];
+  await Promise.all(file.map(async ([id, v]) => {
+    try { const d = await FB.db.collection('photos').doc(String(id)).get(); const a = artById(id); if (a && a.photoV === v && d.exists) a.photo = imageOk(d.data().img); }
+    catch (e) { FB.photosDemandees.delete(id + '|' + v); }
+  }));
+  if (S.sheet === 'add' && $('#others')) $('#others').innerHTML = othersList(filteredOthers()); else renderDoux();
+}
+// Réaffiche sans gêner : on attend si quelqu'un est en train d'écrire ou de dessiner.
+function occupe() { const a = document.activeElement; return !!S.placing || S.sheet === 'add' || S.sheet === 'newArt' || !!(a && a.matches('input,select,textarea') && a.type !== 'search' && a.closest('#app')); }
+function renderDoux() { if (occupe()) S.renderPlus = true; else render(); }
+document.addEventListener('focusout', () => setTimeout(() => { if (S.renderPlus) renderDoux(); }, 300));
+
+async function premiereMiseEnRoute() {
+  if (!isAdmin() || S.reg !== 'vide') return;
+  S.reg = 'envoi'; S.regErr = ''; render();
+  try {
+    nomsCols.forEach((c) => { S[c] = JSON.parse(JSON.stringify(DEPART[c])); S[c].forEach((x, i) => { x.o = i; }); });
+    S.users.filter((u) => u.role === 'producteur').forEach((u) => u.zones.forEach((id) => { if (!zoneById(id)) S.zones.push(zoneProducteur(id, u.societe)); }));
+    const photos = S.articles.filter((a) => a.photo), b = FB.db.batch();
+    photos.forEach((a) => { a.photoV = 1; b.set(FB.db.collection('photos').doc(String(a.id)), { img: a.photo }); });
+    await suivre(b.commit());
+    S.reg = 'ok'; const envoi = syncNow(); S.reg = 'envoi'; await envoi;
+    await suivre(FB.db.collection('reglages').doc('etat').set({ version: 1, date: new Date().toISOString(), par: S.me.name }));
+    listenReglages();
+  } catch (e) { viderDonnees(); S.reg = 'vide'; S.regErr = fbErreur(e); render(); }
+}
+const zoneProducteur = (id, soc) => ({ id, page: 0, owner: soc, name: 'Stock ' + soc, x: 0, y: 0, w: 0, h: 0, status: 'free', who: '' });
+function viewAttente() {
+  const err = S.regErr ? `<div class="banner busy" role="alert"><span>${esc(S.regErr)}</span></div>` : '';
+  if (S.reg === 'vide' && isAdmin()) return `<div class="line" style="background:var(--surface);max-width:620px;margin:24px auto">
+    <h2>Première mise en route</h2>
+    <p>La base est vide. Ce bouton y enregistre les réglages préparés dans le prototype : ${DEPART.articles.length} articles et leurs prix, ${DEPART.conds.length} conditionnements, ${DEPART.zones.length} zones, ${DEPART.plans.length} plans et les photos d’étiquettes.</p>
+    <p class="small muted">À faire une seule fois. Aucun comptage ni inventaire n’est créé. Tout restera modifiable.</p>${err}
+    <button class="btn primary block" data-act="regDepart">Enregistrer les réglages de départ</button></div>`;
+  if (S.reg === 'vide') return '<div class="empty" style="margin-top:24px">L’application n’est pas encore prête : un administrateur doit d’abord enregistrer les réglages.</div>';
+  return `<div class="row" style="margin:32px auto;justify-content:center"><div class="spin" aria-hidden="true"></div><span>${S.reg === 'envoi' ? 'Enregistrement des réglages, ne fermez pas la page…' : 'Chargement des réglages…'}</span></div>${err}`;
 }
 /* ---------- Import CSV du plan de stockage ---------- */
 const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1335,16 +1537,16 @@ function impDesc(l) {
 function impGo() {
   const oc = openCamp();
   if (!oc) { toast('Ouvrez d’abord la campagne du trimestre.'); return; }
-  const I2 = S.imp, m = I2.map, id = S.nextId++;
+  const I2 = S.imp, m = I2.map, id = newId();
   const zoneFor = {}, prodFor = {};
   Object.entries(I2.zoneMap).forEach(([v, t]) => {
     if (t === '__skip') return;
-    if (t === '__new') { const nz = { id: v.toUpperCase().replace(/\s+/g, '').slice(0, 8) || ('Z' + id), page: 0, name: v, x: 0, y: 0, w: 0, h: 0, status: 'free', who: '' }; while (zoneById(nz.id)) nz.id += '+'; S.zones.push(nz); zoneFor[v] = nz.id; }
+    if (t === '__new') { const nz = { id: norm(v).toUpperCase().slice(0, 7) || 'Z', page: 0, name: v, x: 0, y: 0, w: 0, h: 0, status: 'free', who: '' }; while (zoneById(nz.id)) nz.id += '+'; S.zones.push(nz); zoneFor[v] = nz.id; }
     else zoneFor[v] = t;
   });
   Object.entries(I2.prodMap).forEach(([v, t]) => {
     if (t === '__skip') return;
-    if (t === '__new') { const a = { id: S.nextId++, ref: isAdmin() ? 'À DÉFINIR' : 'DEMANDE', name: v, cat: 'mp', unit: 'colis ou kg', zones: [], todo: isAdmin() }; if (!isAdmin()) { a.pending = true; a.req = { by: S.me.name, date: new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }), zone: '', note: 'Créé à l’import du fichier ' + I2.name }; } S.articles.push(a); prodFor[v] = a.id; }
+    if (t === '__new') { const a = { id: newId(), ref: isAdmin() ? 'À DÉFINIR' : 'DEMANDE', name: v, cat: 'mp', unit: 'colis ou kg', zones: [], todo: isAdmin() }; if (!isAdmin()) { a.pending = true; a.req = { by: S.me.name, date: new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }), zone: '', note: 'Créé à l’import du fichier ' + I2.name }; } S.articles.push(a); prodFor[v] = a.id; }
     else prodFor[v] = Number(t);
   });
   let n = 0;
@@ -1358,7 +1560,7 @@ function impGo() {
     let kg = numFR(get('kg')); const q = numFR(get('qte'));
     const cc = condById(condId); const pcb = cc ? (cc.pcb || 1) : '';
     if (kg === '' && q !== '' && fixedW(condId)) kg = q * pcb * fixedW(condId);
-    S.lines.push({ id: S.nextId++, imp: id, zoneId: zid, artId: aid, condId, pcb, colisEmbId: cc ? (cc.colisDef || 0) : (I2.vracCont || 0), lot: get('lot'), ligne: get('ligne'), calibre: get('calibre'), trait: get('trait'), sorti: get('sorti'), colis: q === '' ? '' : String(q), kg: kg === '' ? '' : String(kg), user: 'Plan de stockage', mode: null, validated: true });
+    S.lines.push({ id: newId(), imp: id, zoneId: zid, artId: aid, condId, pcb, colisEmbId: cc ? (cc.colisDef || 0) : (I2.vracCont || 0), lot: get('lot'), ligne: get('ligne'), calibre: get('calibre'), trait: get('trait'), sorti: get('sorti'), colis: q === '' ? '' : String(q), kg: kg === '' ? '' : String(kg), user: 'Plan de stockage', mode: null, validated: true });
     const a = artById(aid); if (!a.zones.includes(zid)) (S.extra[zid] = S.extra[zid] || []).includes(aid) || S.extra[zid].push(aid);
     n++;
   });
@@ -1416,8 +1618,8 @@ function viewResultsCore(arch) {
   const table = (head, body, cls) => `<div class="table-box" style="margin-bottom:18px"><table${cls ? ` class="${cls}"` : ''}><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   return `<div class="section-title"><h2>Résultats</h2><div class="row"><button class="btn primary" data-act="csv" ${rows.length ? '' : 'disabled'}>Exporter (Excel)</button><button class="btn" data-act="csvOnly" ${rows.length ? '' : 'disabled'}>CSV</button></div></div>
   ${!rows.length ? '<div class="empty">Rien n’a encore été compté.</div>' : ''}
-  ${arch ? '' : (() => { const cur = ETQ.reduce((t, e) => t + (loosePieces(e) + usedPieces(e)) * prixPiece(e), 0); const prev = ETQ.reduce((t, e) => t + e.prev.val, 0); const n = ETQ.filter((e) => loosePieces(e) + usedPieces(e) > 0).length;
-    return `<div class="help" style="margin-bottom:14px">Étiquettes : ${canPrice() ? `<b>${eur(cur)}</b> ` : ''}${n} / ${ETQ.length} références comptées${canPrice() ? ` · inventaire du ${ETQ_DATE} : <b>${eur(prev)}</b>` : ''}</div>`; })()}
+  ${arch ? '' : (() => { const et = S.articles.filter((x) => x.prev); if (!et.length) return ''; const cur = et.reduce((t, e) => t + (loosePieces(e) + usedPieces(e)) * prixPiece(e), 0); const prev = et.reduce((t, e) => t + (e.prev.val || 0), 0); const n = et.filter((e) => loosePieces(e) + usedPieces(e) > 0).length;
+    return `<div class="help" style="margin-bottom:14px">Étiquettes : ${canPrice() ? `<b>${eur(cur)}</b> ` : ''}${n} / ${et.length} références comptées${canPrice() ? ` · inventaire du ${ETQ_DATE} : <b>${eur(prev)}</b>` : ''}</div>`; })()}
   ${emb.length ? `<h3 style="font-size:19px;margin:0 0 8px">Emballages${canPrice() ? ' : ' + eur(valEmb) : ''}</h3>` + table('<th>Emballage</th><th>Détail</th><th style="text-align:right">Quantité</th>' + (canPrice() ? '<th style="text-align:right">Valeur</th>' : ''),
     emb.map((r) => `<tr><td><b>${esc(r.a.name)}</b><br><span class="item-meta">${esc(r.a.ref)}${canPrice() ? ' · ' + eur(prixPiece(r.a)) + ' / pièce' : ''}</span></td><td>${esc(r.detail)}</td><td class="num">${esc(r.total)}</td>${canPrice() ? `<td class="num">${eur(r.value)}</td>` : ''}</tr>`).join('')) : ''}
   ${canPrice() && Object.keys(byCond).length ? `<h3 style="font-size:19px;margin:0 0 8px">Coût emballage par conditionnement</h3>` + table('<th>Conditionnement</th><th style="text-align:right">Colis</th><th style="text-align:right">Par colis</th><th style="text-align:right">Total</th>',
@@ -1428,21 +1630,22 @@ function viewResultsCore(arch) {
   ${prodStock() ? '<h3 style="font-size:19px;margin:22px 0 0">Détail du stock producteurs</h3><p class="small muted" style="margin:4px 0 0">Déjà inclus dans les totaux ci-dessus (emballages et matières premières).</p>' + prodStock() : ''}`;
 }
 function render() {
+  S.renderPlus = false; planSync();
   if (!S.me) { $('#app').innerHTML = viewLogin(); document.body.classList.add('no-nav'); return; }
   document.body.classList.remove('no-nav');
   const pend = pendingValidation();
   const navs = isProd() ? [['plan', 'Mes zones', I.map], ['results', 'Mon stock', I.sum]]
     : [['plan', 'Plan', I.map], ['articles', 'Articles', I.list], ['results', 'Résultats', I.sum]].concat(isResp() ? [['admin', 'Admin', I.imp]] : []);
   if (!navs.some(([k]) => k === S.view)) S.view = 'plan';
-  const body = S.view === 'plan' ? viewPlan() : S.view === 'valid' ? viewValidation() : S.view === 'articles' ? viewArticles() : S.view === 'admin' ? viewAdmin() : viewResults();
+  const body = S.reg !== 'ok' ? viewAttente() : S.view === 'plan' ? viewPlan() : S.view === 'valid' ? viewValidation() : S.view === 'articles' ? viewArticles() : S.view === 'admin' ? viewAdmin() : viewResults();
   const active = document.activeElement;
   const keepId = active && active.id;
   const panelScroll = $('.panel-body') ? $('.panel-body').scrollTop : 0;
   $('#app').innerHTML = `<div class="app">
-    <header class="top"><h1>Inventaire<small>${openCamp() ? esc(openCamp().name) + ' · en cours' : 'Aucune campagne ouverte'}</small></h1>
+    <header class="top"><h1>Inventaire<small>${openCamp() ? esc(openCamp().name) + ' · en cours' : 'Aucune campagne ouverte'}<span id="sync" role="status">${FB.enCours ? ' · enregistrement…' : ''}</span></small></h1>
       <div class="who"><span><b>${esc(S.me.name)}</b><br><span class="small">${ROLES[S.me.role]}</span></span><button class="btn" style="min-height:44px" data-act="logout">Déconnexion</button></div>
     </header>
-    <main><div class="banner busy" style="margin-bottom:14px"><span><b>Application en construction.</b> Seuls les comptes sont enregistrés : les comptages et les réglages seront perdus au prochain rechargement.</span></div>${body}</main>
+    <main><div class="banner busy" style="margin-bottom:14px"><span><b>Application en construction.</b> Les comptes et les réglages sont enregistrés. Les campagnes et les comptages ne le sont pas encore : ils seront perdus au prochain rechargement.</span></div>${body}</main>
   </div>
   <nav class="nav" aria-label="Navigation"><div class="nav-in" style="grid-template-columns:repeat(${navs.length},minmax(0,1fr))">${navs.map(([k, l, ic]) => `<button data-act="nav" data-id="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${ic}${l}${k === 'valid' && pend ? `<span class="pill">${pend}</span>` : ''}${k === 'articles' && isAdmin() && S.articles.some((a) => a.pending) ? `<span class="pill">${S.articles.filter((a) => a.pending).length}</span>` : ''}</button>`).join('')}</div></nav>
   ${S.zoneId ? panelZone() : ''}
@@ -1559,7 +1762,7 @@ function readNewArt(zonesForIt) {
   const name = $('#na-name').value.trim();
   if (!name) { $('#na-name').focus(); toast('Indiquez la désignation de l’article.'); return null; }
   const cat = S.addCat;
-  const a = { id: S.nextId++, ref: $('#na-ref').value.trim() || 'À DÉFINIR', name, cat, unit: cat === 'mp' ? 'colis ou kg' : ($('#na-unit').value.trim() || 'unité'), zones: zonesForIt, todo: true };
+  const a = { id: newId(), ref: $('#na-ref').value.trim() || 'À DÉFINIR', name, cat, unit: cat === 'mp' ? 'colis ou kg' : ($('#na-unit').value.trim() || 'unité'), zones: zonesForIt, todo: true };
   if (!isAdmin()) { a.pending = true; a.todo = false; a.ref = 'DEMANDE'; a.req = { by: S.me.name, date: new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }), zone: S.zoneId || '', note: $('#na-note') ? $('#na-note').value.trim() : '' }; }
   if (cat === 'emb') { a.fam = $('#na-fam').value; a.pcs = Math.max(1, Number($('#na-pcs').value) || 1); a.prix = $('#na-prix') ? (Number($('#na-prix').value) || 0) : 0; }
   S.articles.push(a);
@@ -1569,7 +1772,7 @@ function newLine(a) {
   const prev = S.lines.filter((l) => l.artId === a.id).pop();
   const first = null;
   const c0 = prev ? condById(prev.condId) : null;
-  S.lines.push({ id: S.nextId++, zoneId: S.zoneId, artId: a.id, condId: prev ? prev.condId : 0, pcb: prev ? prev.pcb : (c0 ? c0.pcb : ''), colisEmbId: prev ? prev.colisEmbId : 0, lot: '', colis: '', kg: '', user: S.user, mode: null, validated: false });
+  S.lines.push({ id: newId(), zoneId: S.zoneId, artId: a.id, condId: prev ? prev.condId : 0, pcb: prev ? prev.pcb : (c0 ? c0.pcb : ''), colisEmbId: prev ? prev.colisEmbId : 0, lot: '', colis: '', kg: '', user: S.user, mode: null, validated: false });
 }
 function focusArticle(a) {
   if (!zoneArticles(S.zoneId).some((x) => x.a.id === a.id)) (S.extra[S.zoneId] = S.extra[S.zoneId] || []).push(a.id);
@@ -1580,7 +1783,7 @@ function focusArticle(a) {
   render();
   const el = document.getElementById('art-' + a.id);
   if (el) el.scrollIntoView({ block: 'center' });
-  setTimeout(() => { if (S.highlight === a.id) { S.highlight = null; render(); } }, 4000);
+  setTimeout(() => { if (S.highlight === a.id) { S.highlight = null; renderDoux(); } }, 4000);
 }
 const actions = {
   nav: (el) => { if (el.dataset.id !== 'results') S.viewCamp = null; S.view = el.dataset.id; S.zoneId = null; render(); window.scrollTo(0, 0); },
@@ -1613,7 +1816,7 @@ const actions = {
   openAdd: () => { S.sheet = 'add'; S.search = ''; S.addCat = null; render(); },
   addCat: (el) => { S.addCat = el.dataset.id; S.search = ''; S.addFam = 'all'; render(); },
   addFam: (el) => { S.addFam = el.dataset.id; render(); },
-  openNewArt: () => { if (S.artTab === 'cond') { S.conds.push({ id: S.nextId++, name: 'Nouveau conditionnement', poids: 0, embId: 0, pcb: 1, colisDef: 0 }); render(); return; } S.sheet = 'newArt'; S.naZones = []; S.addCat = S.artTab === 'mp' ? 'mp' : S.artTab === 'emb' ? 'emb' : null; render(); },
+  openNewArt: () => { if (S.artTab === 'cond') { S.conds.push({ id: newId(), name: 'Nouveau conditionnement', poids: 0, embId: 0, pcb: 1, colisDef: 0 }); render(); return; } S.sheet = 'newArt'; S.naZones = []; S.addCat = S.artTab === 'mp' ? 'mp' : S.artTab === 'emb' ? 'emb' : null; render(); },
   closeSheet: () => { S.sheet = null; S.reco = null; S.nu = null; render(); },
   addExisting: (el) => { const a = artById(Number(el.dataset.id)); focusArticle(a); toast(a.name + ' ajouté à la zone.'); },
   naZone: (el) => { const z = el.dataset.id; S.naZones = S.naZones.includes(z) ? S.naZones.filter((x) => x !== z) : S.naZones.concat(z); el.setAttribute('aria-pressed', S.naZones.includes(z)); },
@@ -1646,7 +1849,7 @@ const actions = {
   recoOk: () => {
     const a = artById(S.reco.id);
     const keep = $('#recoKeep');
-    if (keep && keep.checked && !a.photo) a.photo = S.reco.img;
+    if (keep && keep.checked && !a.photo) setPhoto(a, S.reco.img);
     S.reco = null; focusArticle(a);
   },
   recoManual: () => { S.reco = null; S.sheet = 'add'; S.search = ''; S.addCat = null; render(); },
@@ -1674,12 +1877,15 @@ const actions = {
     catch (e) { if (/user-not-found/.test(e.code || '')) S.lgInfo = 'Si un compte existe à cette adresse, un e-mail vient d’être envoyé. Vérifiez aussi les courriers indésirables.'; else S.lgErr = fbErreur(e); }
     render();
   },
-  logout: () => { S.lgId = ''; S.lgErr = ''; S.lgInfo = ''; FB.auth.signOut(); },
+  logout: async () => {
+    const fini = await Promise.race([syncNow().then(() => true, () => true), new Promise((ok) => setTimeout(() => ok(false), 6000))]);
+    if (!fini) { toast('Pas de connexion internet : des modifications ne sont pas encore enregistrées. Réessayez dans un instant.'); return; }
+    S.lgId = ''; S.lgErr = ''; S.lgInfo = ''; FB.auth.signOut(); },
   planAdd: () => { S.planTarget = 'new'; $('#planInput').click(); },
   planReplace: (el) => { S.planTarget = Number(el.dataset.id); $('#planInput').click(); },
   planDel: (el) => { const id = Number(el.dataset.id); S.plans = S.plans.filter((p) => p.id !== id); S.zones.forEach((z) => { if (z.page === id) { z.page = 0; z.w = z.h = 0; delete z.pts; } }); toast('Plan supprimé : ses zones passent hors plan.'); },
   zAdd: () => { let n = S.zones.length + 1, id = 'Z' + n; while (zoneById(id)) id = 'Z' + (++n); S.zones.push({ id, page: S.plans[0] ? S.plans[0].id : 0, name: 'Nouvelle zone', x: 0, y: 0, w: 0, h: 0, status: 'free', who: '' }); render(); toast('Zone ' + id + ' créée : renommez-la puis dessinez-la.'); },
-  zDel: (el) => { const id = el.dataset.id; S.zones = S.zones.filter((z) => z.id !== id); S.articles.forEach((a) => { a.zones = a.zones.filter((z) => z !== id); }); S.users.forEach((u) => { if (u.zones) u.zones = u.zones.filter((z) => z !== id); }); delete S.extra[id]; toast('Zone ' + id + ' supprimée.'); },
+  zDel: (el) => { const id = el.dataset.id; S.zones = S.zones.filter((z) => z.id !== id); S.articles.forEach((a) => { a.zones = a.zones.filter((z) => z !== id); }); S.users.filter((u) => u.zones.includes(id)).forEach((u) => saveUser(u.uid, { zones: u.zones.filter((z) => z !== id) })); delete S.extra[id]; toast('Zone ' + id + ' supprimée.'); },
   zPlace: (el) => { S.placing = el.dataset.id; const z = zoneById(S.placing); S.placeShapes = zoneShapes(z).map((q) => q.map((v) => v.slice())); S.placeCur = []; S.placeMode = S.placeMode || 'rect'; render(); },
   placeCancel: () => { S.placing = null; S.placeShapes = null; S.placeCur = null; render(); },
   placeMode: (el) => { closeCur(); S.placeMode = el.dataset.m; render(); },
@@ -1712,6 +1918,7 @@ const actions = {
   campView: (el) => { S.viewCamp = Number(el.dataset.id); S.view = 'results'; render(); window.scrollTo(0, 0); },
   campBack: () => { S.viewCamp = null; render(); },
   adminTab: (el) => { S.adminTab = el.dataset.id; render(); },
+  regDepart: () => premiereMiseEnRoute(),
   uNew: () => { S.nu = { role: 'compteur', name: '', login: '', email: '', pw: '', err: '' }; S.sheet = 'newUser'; render(); },
   uRedo: (el) => { const u = userById(el.dataset.u); S.nu = { from: u.uid, role: u.role, name: u.name, login: u.login || '', email: '', pw: '', err: '' }; S.sheet = 'newUser'; render(); },
   uCreate: () => creerCompte(),
@@ -1721,7 +1928,7 @@ const actions = {
   uArt: (el) => { const u = userById(el.dataset.u); const a = Number(el.dataset.id); saveUser(u.uid, { arts: u.arts.includes(a) ? u.arts.filter((x) => x !== a) : u.arts.concat(a) }); },
   uNewZone: (el) => {
     const u = userById(el.dataset.u); let n = 1; while (zoneById('PR' + n)) n++;
-    saveUser(u.uid, { zones: u.zones.concat('PR' + n) }); toast('Zone PR' + n + ' créée pour ' + u.societe + '.');
+    S.zones.push(zoneProducteur('PR' + n, u.societe)); saveUser(u.uid, { zones: u.zones.concat('PR' + n) }); toast('Zone PR' + n + ' créée pour ' + u.societe + '.');
   },
   impPick: () => $('#csvInput').click(),
   impCancel: () => { S.imp = null; render(); },
@@ -1913,7 +2120,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (S.sheet) actions.closeSheet(); else if (S.zoneId) actions.closeZone(); }
 });
 document.addEventListener('input', (e) => {
-  const t = e.target;
+  const t = e.target; planSync();
   if (t.dataset.key) { S.counts[t.dataset.key] = Math.max(0, parseInt(t.value, 10) || 0); }
   if (t.dataset.line) { const l = S.lines.find((x) => x.id === Number(t.dataset.line)); if (l) {
       const f = t.dataset.f;
@@ -1941,12 +2148,12 @@ document.addEventListener('input', (e) => {
   if (t.hasAttribute('data-search')) { S.search = t.value; $('#others').innerHTML = othersList(filteredOthers()); }
 });
 document.addEventListener('change', (e) => {
-  const t = e.target;
+  const t = e.target; planSync();
   if (t.dataset.zcode !== undefined) { if (!renameZone(t.dataset.zcode, t.value)) t.value = t.dataset.zcode; render(); }
   if (t.dataset.zpage !== undefined) { const z = zoneById(t.dataset.zpage); z.page = Number(t.value); z.x = z.y = z.w = z.h = 0; delete z.pts; render(); }
   if (t.dataset.zowner !== undefined) { const z = zoneById(t.dataset.zowner); z.owner = t.value || undefined; render(); }
   if (t.hasAttribute('data-ncdate')) { const n = $('#nc-name'); if (n) n.value = 'Inventaire au ' + frDate(t.value); }
-  if (t.dataset.usoc) { const v = t.value.trim(); if (v) saveUser(t.dataset.usoc, { societe: v, name: v }); else render(); }
+  if (t.dataset.usoc) { const v = t.value.trim(), u = userById(t.dataset.usoc); if (v && u) { S.zones.forEach((z) => { if (z.owner === u.societe && u.zones.includes(z.id)) { if (z.name === 'Stock ' + z.owner) z.name = 'Stock ' + v; z.owner = v; } }); saveUser(u.uid, { societe: v, name: v }); } render(); }
   if (t.dataset.nu === 'role') render();
   if (t.dataset.urole) { const u = userById(t.dataset.urole); saveUser(u.uid, t.value === 'producteur' ? { role: t.value, zones: [], arts: u.arts || [], societe: u.societe || u.name } : { role: t.value, zones: [] }); }
   if (t.dataset.impopt) { const k = t.dataset.impopt; S.imp[k] = (k === 'skipSorti' || k === 'validZones') ? t.checked : Number(t.value); render(); }
@@ -1965,7 +2172,7 @@ function readImage(input, cb) {
 }
 $('#photoInput').addEventListener('change', (e) => readImage(e.target, async (d) => {
   if (S.photoMode === 'reco') { recognize(d); return; }
-  const a = artById(S.photoTarget); if (a) a.photo = await shrink(d, 600); render();
+  const a = artById(S.photoTarget); const img = await shrink(d, 480); if (a && artById(a.id)) setPhoto(a, img); render();
 }));
 $('#csvInput').addEventListener('change', (e) => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -1974,11 +2181,11 @@ $('#csvInput').addEventListener('change', (e) => {
   r.readAsArrayBuffer(f);
 });
 $('#planInput').addEventListener('change', (e) => readImage(e.target, async (d0) => {
-  const d = await shrink(d0, 2200);
+  let d = ''; for (const m of [2200, 1800, 1400, 1000]) { d = await shrink(d0, m); if (d.length < 900000) break; }
   const img = new Image();
   img.onload = () => {
     const w = 1000, h = Math.round(1000 * img.height / img.width);
-    if (S.planTarget === 'new') { const id = Math.max(0, ...S.plans.map((p) => p.id)) + 1; S.plans.push({ id, name: 'Plan ' + id, img: d, box: [0, 0, w, h], fit: '' }); S.planPage = id; toast('Plan ajouté : créez ou rattachez des zones puis dessinez-les.'); }
+    if (S.planTarget === 'new') { const id = newId(); S.plans.push({ id, name: 'Plan ' + id, img: d, box: [0, 0, w, h], fit: '' }); S.planPage = id; toast('Plan ajouté : créez ou rattachez des zones puis dessinez-les.'); }
     else { const p = planById(S.planTarget); if (p) { p.img = d; p.box = [0, 0, w, h]; p.fit = ''; S.zones.forEach((z) => { if (z.page === p.id) { z.w = z.h = 0; delete z.pts; } }); toast('Image remplacée : redessinez les zones de ce plan.'); } }
   };
   img.src = d;

@@ -17,9 +17,10 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 ## État actuel
 
 - Application **un seul fichier** : `index.html` (HTML + CSS + JavaScript vanilla, sans build, sans framework).
-- **Passage en vraie application, par étapes validées une à une par le porteur** : 1. connexion réelle (faite), 2. réglages, 3. comptages, 4. campagnes, 5. mise en ligne, 6. test pilote.
+- **Passage en vraie application, par étapes validées une à une par le porteur** : 1. connexion réelle (faite), 2. réglages (faite), 3. comptages, 4. campagnes, 5. mise en ligne, 6. test pilote.
 - **Firebase** : projet `inventaire-leg`, formule gratuite Spark, Firestore à Paris (`europe-west9`). Hébergement prévu : GitHub Pages. Pas de Firebase Storage : photos en petit format dans Firestore. Aucun lien avec le projet du plan de stockage.
-- **Enregistré** : les comptes seulement (`users/{uid}`). **Pas encore enregistré** : articles, prix, zones, comptages, campagnes (en mémoire, perdus au rechargement ; un bandeau le signale).
+- **Enregistré** : comptes, articles, prix, conditionnements, zones, plans, photos. **Pas encore enregistré** : campagnes et comptages (en mémoire, perdus au rechargement ; un bandeau le signale).
+- Demande du porteur : **aucun inventaire créé pendant les tests ne doit rester** au moment de la mise en service. Vider campagnes et comptages de test avant l’étape 5.
 - Dépendances chargées par CDN : `xlsx-js-style@1.2.0` (export Excel), `firebase@13.5.1` (fichiers `compat`, avec empreinte `integrity` à recalculer à chaque changement de version) et les polices Barlow (Google Fonts).
 
 ## Connexion et droits
@@ -30,7 +31,16 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 - Les prix vont dans une collection à part (`prix`), lisible par les administrateurs seulement. Penser aussi aux prix contenus dans `snap`.
 - Le premier administrateur se crée à la main dans la console ; les suivants depuis Admin › Accès.
 - Mot de passe oublié d’un compteur ou producteur : supprimer sa ligne dans Firebase › Authentication, puis « Recréer l’accès ».
-- À faire à l’étape 2 : renommer ou supprimer une zone doit aussi mettre à jour les comptes enregistrés, et `zonesProducteurs()` (zones producteurs recréées depuis les comptes) doit disparaître.
+
+## Réglages enregistrés
+
+- Les écrans modifient `S` directement ; `planSync()` (appelé par `render()` et par chaque saisie) envoie ensuite **seulement les champs modifiés**. Les changements des autres appareils arrivent par `recevoir()`. Ne pas écrire dans Firestore ailleurs, sauf `saveUser()` et `setPhoto()`.
+- Collections : `articles/{id}`, `conds/{id}`, `zones/{code}`, `plans/{id}`, `photos/{idArticle}` (`{ img }`, chargée à l’affichage par `photoDe()`), `prix/articles` (un seul document : `{ [idArticle]: { p: prix, v: valeur précédente } }`), `reglages/etat` (témoin de la première mise en route).
+- **Jamais de prix dans `articles`** : les règles le refusent. `status` et `who` des zones ne sont pas envoyés (ils iront avec les comptages).
+- Firestore refuse les listes de listes : `zone.pts` est enregistré en texte JSON. Un document fait 1 Mo maximum (images de plan réduites à l’envoi).
+- Nouveaux identifiants : `newId()` (uniques entre appareils). `o` = ordre d’affichage.
+- Réaffichage venu d’un autre appareil : `renderDoux()`, qui attend la fin d’une saisie.
+- Les données de départ (`ETQ`, `EMBX`, `PLAN_IMG`…, prix compris) restent dans `index.html` pour la première mise en route. **À retirer à l’étape 5**, une fois la base remplie, sinon les prix restent lisibles dans la page.
 
 ## Organisation du code (`index.html`)
 
@@ -93,7 +103,7 @@ pytest -q
 
 Il faut aussi Java 21 ou plus. Si Chromium est déjà installé ailleurs, donner son chemin : `CHROMIUM=/chemin/chromium pytest -q`.
 Les tests lancent un **faux Firebase local** (émulateur) avec des comptes de test : ils ne touchent jamais au vrai projet.
-Ils couvrent les écrans (`test_app.py`), les comptes (`test_comptes.py`), les règles d’accès (`test_regles.py`) et **aucune erreur JavaScript**.
+Ils couvrent les écrans (`test_app.py`), les comptes (`test_comptes.py`), les réglages (`test_reglages.py`), les règles d’accès (`test_regles.py`) et **aucune erreur JavaScript**.
 Après chaque modification, lancer les tests et ouvrir `index.html` dans un navigateur (ordinateur et largeur téléphone ~390 px).
 
 ## Documentation

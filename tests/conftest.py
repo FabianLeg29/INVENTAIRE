@@ -108,8 +108,45 @@ def browser():
         b.close()
 
 
+COLS = ("articles", "conds", "zones", "plans", "photos", "prix", "reglages")
+DEPART = []  # copie des réglages de départ, remise en place avant chaque test
+
+
+def documents(col):
+    out, suite = [], ""
+    while True:
+        code, r = appel(f"{BASE}/{col}?pageSize=300&pageToken={suite}")
+        assert code == 200, r
+        out += [{"name": d["name"], "fields": d.get("fields", {})} for d in r.get("documents", [])]
+        suite = r.get("nextPageToken")
+        if not suite:
+            return out
+
+
 @pytest.fixture
-def ouvrir(browser, comptes):
+def reglages(ouvrir_vide):
+    """Base avec les réglages de départ (créés une fois par l'application, puis recopiés)."""
+    if not DEPART:
+        pg = ouvrir_vide()
+        essai(pg, "fab@exemple.fr")
+        pg.click("[data-act=regDepart]")
+        pg.wait_for_function("S.reg === 'ok'", timeout=30000)
+        pg.click("[data-act=logout]")
+        pg.wait_for_selector("#lg-id")
+        DEPART.extend(d for c in COLS for d in documents(c))
+        return
+    for i in range(0, len(DEPART), 200):
+        code, r = appel(BASE + ":commit", {"writes": [{"update": d} for d in DEPART[i:i + 200]]})
+        assert code == 200, r
+
+
+@pytest.fixture
+def ouvrir(ouvrir_vide, reglages):
+    return ouvrir_vide
+
+
+@pytest.fixture
+def ouvrir_vide(browser, comptes):
     """ouvrir(largeur, hauteur) → page de l'application, dans une session neuve."""
     ctxs = []
 
@@ -150,3 +187,13 @@ def essai(pg, user, mdp=MDP):
 def login(pg, user, mdp=MDP):
     essai(pg, user, mdp)
     pg.wait_for_selector("[data-act=logout]")
+    pg.wait_for_function("S.reg === 'ok'")
+
+
+def campagne(pg):
+    """Ouvre une campagne en mémoire (les campagnes seront enregistrées à l'étape 4)."""
+    pg.evaluate("S.campaigns.push({ id: 2, name: 'Inventaire test', date: '2026-12-31', status: 'open', openedBy: 'Test' }); render()")
+
+
+def attendre_envoi(pg):
+    pg.wait_for_function("!FB.tSync && !FB.enCours")

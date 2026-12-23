@@ -3,7 +3,7 @@
 Application web pour réaliser l’inventaire trimestriel de La Légumière, zone par zone, à partir du plan de l’entreprise :
 emballages, matières premières (légumes conditionnés ou en vrac), stock des producteurs, campagnes d’inventaire et export Excel.
 
-> En construction : seuls les comptes sont enregistrés (Firebase). Les comptages et les réglages sont perdus à chaque rechargement.
+> En construction : les comptes et les réglages sont enregistrés (Firebase). Les campagnes et les comptages sont perdus à chaque rechargement.
 
 ## Ouvrir l’application
 

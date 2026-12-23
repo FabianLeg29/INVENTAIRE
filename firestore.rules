@@ -31,9 +31,59 @@ service cloud.firestore {
         && (admin() || (responsable() && resource.data.role != 'admin'));
     }
 
-    // Prix (utilisés à partir de l'étape 2) : administrateurs uniquement.
+    function gestion() { return admin() || responsable(); }
+    function equipe() { return actif() && role() in ['admin', 'responsable', 'compteur']; }
+    // Vrai si seuls ces champs changent.
+    function seulement(champs) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(champs);
+    }
+
+    // Prix : administrateurs uniquement.
     match /prix/{id} {
       allow read, write: if admin();
+    }
+
+    // Témoin de la première mise en route.
+    match /reglages/{id} {
+      allow read: if actif();
+      allow write: if admin();
+    }
+
+    // Articles, toujours sans prix. L'équipe peut demander un article (« pending ») et changer une photo.
+    match /articles/{id} {
+      function article() {
+        let d = request.resource.data;
+        return !('prix' in d) && !('photo' in d) && d.name is string && d.name.size() <= 200
+          && d.cat in ['emb', 'mp'] && d.zones is list;
+      }
+      allow read: if actif();
+      allow create: if article() && (admin() || (equipe() && request.resource.data.pending == true));
+      allow update: if article() && (admin()
+        || (responsable() && seulement(['zones', 'photoV']))
+        || (equipe() && seulement(['photoV'])));
+      allow delete: if admin();
+    }
+    match /photos/{id} {
+      allow read: if actif();
+      allow create, update: if equipe() && request.resource.data.keys().hasOnly(['img'])
+        && request.resource.data.img is string && request.resource.data.img.size() < 400000;
+      allow delete: if admin();
+    }
+
+    match /conds/{id} {
+      allow read: if actif();
+      allow write: if admin();
+    }
+
+    // Zones et plans : un producteur ne lit que ses propres zones.
+    match /zones/{id} {
+      allow read: if equipe();
+      allow get: if actif() && id in get(chemin()).data.zones;
+      allow write: if gestion();
+    }
+    match /plans/{id} {
+      allow read: if equipe();
+      allow write: if gestion();
     }
   }
 }

@@ -2,7 +2,7 @@
 
 Lancer depuis la racine du dépôt :  pytest -q
 """
-from conftest import ROOT, essai, login
+from conftest import ROOT, campagne, essai, login
 
 CSV = ROOT / "tests" / "fixtures" / "stock-2026-11-20.csv"
 
@@ -24,6 +24,7 @@ def test_mauvais_mot_de_passe(page):
 
 def test_comptage_zone_verrouillee(page):
     login(page, "julien")
+    campagne(page)
     page.evaluate("S.zoneId='LP1'; S.zoneTab='emb'; render()")
     page.click("[data-act=start]")
     page.wait_for_timeout(150)
@@ -44,6 +45,7 @@ def test_prix_caches_aux_compteurs(page):
 
 def test_import_frigo_valide_les_cellules(page):
     login(page, "fab@exemple.fr")
+    campagne(page)
     page.click("[data-act=nav][data-id=admin]")
     page.click("[data-act=adminTab][data-id=import]")
     with page.expect_file_chooser() as fc:
@@ -84,7 +86,9 @@ def test_vue_producteur(page):
     login(page, "earl.exemple")
     labels = page.locator("[data-act=nav]").all_inner_texts()
     assert len(labels) == 2
-    assert page.locator("text=Stock EARL Exemple").count() >= 1
+    campagne(page)
+    page.wait_for_selector("text=Stock EARL Exemple")
+    assert page.evaluate("S.zones.map(z => z.id)") == ["PR1"]
 
 
 def test_affichage_telephone(ouvrir):
@@ -100,6 +104,7 @@ def test_affichage_telephone(ouvrir):
 
 def test_reconnaissance_photo_masquee(page):
     login(page, "julien")
+    campagne(page)
     page.evaluate("S.zoneId='LP1'; render()")
     page.click("[data-act=start]")
     page.wait_for_selector("[data-act=finish]")
@@ -108,6 +113,7 @@ def test_reconnaissance_photo_masquee(page):
 
 def test_aucune_donnee_fictive(page):
     login(page, "marie")
-    assert page.evaluate("S.zones.length") == 33
+    assert page.evaluate("S.zones.length") == 34
+    assert page.evaluate("S.campaigns.filter(c => c.status === 'open').length") == 0
     assert page.evaluate("S.zones.every(z => z.status === 'free')")
     assert page.evaluate("Object.keys(S.counts).length + S.lines.length") == 0
