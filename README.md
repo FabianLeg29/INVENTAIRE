@@ -3,24 +3,24 @@
 Application web pour réaliser l’inventaire trimestriel de La Légumière, zone par zone, à partir du plan de l’entreprise :
 emballages, matières premières (légumes conditionnés ou en vrac), stock des producteurs, campagnes d’inventaire et export Excel.
 
-> Prototype : les données ne sont pas encore enregistrées. À chaque rechargement, l’application repart des données de démonstration.
+> En construction : seuls les comptes sont enregistrés (Firebase). Les comptages et les réglages sont perdus à chaque rechargement.
 
 ## Ouvrir l’application
 
-Double-cliquer sur `index.html` : elle s’ouvre dans le navigateur (Chrome ou Edge conseillés). Une connexion internet est nécessaire pour l’export Excel et les polices.
+Double-cliquer sur `index.html` : elle s’ouvre dans le navigateur (Chrome ou Edge conseillés). Une connexion internet est nécessaire.
 
-Comptes de démonstration (mot de passe `demo`) :
-
-| Identifiant | Rôle |
+| Rôle | Connexion |
 |---|---|
-| `compta`, `fab` | Administrateur (accès complet, voit les prix) |
-| `marie`, `julien` | Compteurs |
-| `earl.exemple`, `gaec.test` | Producteurs |
+| Administrateur, responsable | adresse e-mail et mot de passe |
+| Compteur, producteur | identifiant simple et mot de passe |
+
+Les comptes se créent dans **Admin › Accès**.
 
 ## Contenu du dossier
 
 ```
 index.html                 l’application (un seul fichier)
+firestore.rules            règles d’accès à recopier dans la console Firebase
 CLAUDE.md                  contexte du projet pour Claude Code
 docs/                      présentation PowerPoint et récapitulatif écran par écran (PDF)
 docs/sources/              fichiers d’origine : plan V8, liste des zones, export articles, visuels étiquettes
@@ -32,8 +32,11 @@ tests/                     tests automatiques (Playwright)
 ```bash
 pip install -r requirements-dev.txt
 python -m playwright install chromium
+npm install
 pytest -q
 ```
+
+Il faut aussi Java 21 ou plus. Les tests utilisent un faux Firebase local, jamais le vrai.
 
 ## Confidentialité
 

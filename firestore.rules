@@ -1,0 +1,39 @@
+rules_version = '2';
+// Règles d'accès de l'application Inventaire.
+// À coller dans Firebase › Firestore › Règles, puis « Publier ».
+// Tout ce qui n'est pas autorisé ici est refusé.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function connecte() { return request.auth != null; }
+    function chemin() { return /databases/$(db)/documents/users/$(request.auth.uid); }
+    function role() { return get(chemin()).data.role; }
+    function actif() { return connecte() && exists(chemin()) && get(chemin()).data.actif == true; }
+    function admin() { return actif() && role() == 'admin'; }
+    function responsable() { return actif() && role() == 'responsable'; }
+
+    // Comptes : nom, rôle, zones. Les mots de passe sont gardés par Firebase, jamais ici.
+    match /users/{uid} {
+      function moi() { return request.auth.uid == uid; }
+      function valide() {
+        let d = request.resource.data;
+        return d.role in ['admin', 'responsable', 'compteur', 'producteur']
+          && d.actif is bool && d.name is string && d.name.size() > 0 && d.name.size() <= 100;
+      }
+      allow get: if connecte() && moi();
+      allow read: if admin() || responsable()
+        || (actif() && role() == 'compteur' && resource.data.role == 'compteur');
+      // Personne ne modifie son propre compte ; un responsable ne touche pas aux administrateurs.
+      allow create: if !moi() && valide()
+        && (admin() || (responsable() && request.resource.data.role != 'admin'));
+      allow update: if !moi() && valide()
+        && (admin() || (responsable() && resource.data.role != 'admin' && request.resource.data.role != 'admin'));
+      allow delete: if !moi()
+        && (admin() || (responsable() && resource.data.role != 'admin'));
+    }
+
+    // Prix (utilisés à partir de l'étape 2) : administrateurs uniquement.
+    match /prix/{id} {
+      allow read, write: if admin();
+    }
+  }
+}

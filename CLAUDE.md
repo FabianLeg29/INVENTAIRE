@@ -16,12 +16,21 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 
 ## État actuel
 
-- Prototype **un seul fichier** : `index.html` (HTML + CSS + JavaScript vanilla, sans build, sans framework).
-- **Aucune persistance** : les données sont en mémoire et repartent des données de démonstration à chaque rechargement.
-  Cible prévue : Firebase (Firestore + Storage, rester sous **1 Go**) ou un hébergement local sur les PC de l’entreprise.
-- Dépendances chargées par CDN : `xlsx-js-style@1.2.0` (export Excel) et les polices Barlow (Google Fonts).
-- Comptes de démonstration (mot de passe `demo`) : `compta`, `fab` (admin), `marie`, `julien` (compteurs), `earl.exemple`, `gaec.test` (producteurs).
-  **Ce n’est pas une vraie sécurité** : tout est côté navigateur. La vraie sécurité viendra avec l’hébergement serveur.
+- Application **un seul fichier** : `index.html` (HTML + CSS + JavaScript vanilla, sans build, sans framework).
+- **Passage en vraie application, par étapes validées une à une par le porteur** : 1. connexion réelle (faite), 2. réglages, 3. comptages, 4. campagnes, 5. mise en ligne, 6. test pilote.
+- **Firebase** : projet `inventaire-leg`, formule gratuite Spark, Firestore à Paris (`europe-west9`). Hébergement prévu : GitHub Pages. Pas de Firebase Storage : photos en petit format dans Firestore. Aucun lien avec le projet du plan de stockage.
+- **Enregistré** : les comptes seulement (`users/{uid}`). **Pas encore enregistré** : articles, prix, zones, comptages, campagnes (en mémoire, perdus au rechargement ; un bandeau le signale).
+- Dépendances chargées par CDN : `xlsx-js-style@1.2.0` (export Excel), `firebase@13.5.1` (fichiers `compat`, avec empreinte `integrity` à recalculer à chaque changement de version) et les polices Barlow (Google Fonts).
+
+## Connexion et droits
+
+- Administrateurs et responsables : adresse e-mail. Compteurs et producteurs : identifiant simple, transformé en `identifiant@inventaire-leg.firebaseapp.com` (`adresseDe()`), adresse qui ne reçoit aucun courrier.
+- Profil : `users/{uid}` = `{ name, role, actif, email | login, zones, arts, societe? }`. Un compte sans profil, ou avec `actif` différent de `true`, n’ouvre rien.
+- **La vraie sécurité est dans `firestore.rules`**, à recopier à la main dans la console Firebase à chaque modification (le dire au porteur). Tout nouveau type de donnée doit y être ajouté, avec un test dans `tests/test_regles.py`.
+- Les prix vont dans une collection à part (`prix`), lisible par les administrateurs seulement. Penser aussi aux prix contenus dans `snap`.
+- Le premier administrateur se crée à la main dans la console ; les suivants depuis Admin › Accès.
+- Mot de passe oublié d’un compteur ou producteur : supprimer sa ligne dans Firebase › Authentication, puis « Recréer l’accès ».
+- À faire à l’étape 2 : renommer ou supprimer une zone doit aussi mettre à jour les comptes enregistrés, et `zonesProducteurs()` (zones producteurs recréées depuis les comptes) doit disparaître.
 
 ## Organisation du code (`index.html`)
 
@@ -34,6 +43,7 @@ Repères (commentaires `/* ---------- … ---------- */`) :
 | Outils | Helpers : `zoneById`, `artById`, rôles (`isAdmin`, `isResp`, `isCompteur`, `isProd`, `canPrice`), calculs |
 | Rendu | Fonctions `view*()` qui renvoient du HTML (template strings). `render()` reconstruit `#app` en entier |
 | Administration, Campagnes, Import CSV | Écrans Admin, `openCamp()`, `snapshot()`, import du plan de stockage frigo |
+| Connexion et comptes (Firebase) | `startAuth()`, `onProfil()`, `creerCompte()`, `saveUser()`, écran de connexion |
 | Reconnaissance par photo | Appel vision pour reconnaître un article |
 | Actions | Objet `actions` indexé par `data-act` ; gestionnaires `input`/`change` indexés par attributs `data-*` |
 
@@ -67,7 +77,7 @@ Principes à respecter :
 
 ## Points d’attention
 
-- **Reconnaissance par photo** : `fetch('https://api.anthropic.com/v1/messages')` **sans clé**. Cela ne fonctionne que dans l’aperçu Claude.
+- **Reconnaissance par photo** : masquée (`RECO_ACTIVE = false`). Elle utilise `fetch('https://api.anthropic.com/v1/messages')` **sans clé**. Cela ne fonctionne que dans l’aperçu Claude.
   En hébergement réel, passer par un petit serveur (proxy) qui détient la clé. **Ne jamais mettre de clé API dans `index.html` ni dans le dépôt.**
 - Le fichier contient les images des plans en base64 (~0,5 Mo) : éviter de réécrire le fichier entier, préférer des modifications ciblées.
 - **Le dépôt GitHub est public, c’est voulu** : le porteur du projet considère que les données déjà présentes (prix d’emballages, export du stock frigo…) ne sont pas sensibles. Ne jamais y mettre de mot de passe ni de clé secrète.
@@ -77,12 +87,13 @@ Principes à respecter :
 ```bash
 pip install -r requirements-dev.txt
 python -m playwright install chromium
+npm install
 pytest -q
 ```
 
-Les tests (`tests/test_app.py`) ouvrent `index.html` dans Chromium, se connectent avec les comptes de démo
-et vérifient : plan, verrouillage de zone, comptage, import frigo (`tests/fixtures/stock-2026-11-20.csv`),
-dessin de zone par points, vue producteur, et **aucune erreur JavaScript**.
+Il faut aussi Java 21 ou plus. Si Chromium est déjà installé ailleurs, donner son chemin : `CHROMIUM=/chemin/chromium pytest -q`.
+Les tests lancent un **faux Firebase local** (émulateur) avec des comptes de test : ils ne touchent jamais au vrai projet.
+Ils couvrent les écrans (`test_app.py`), les comptes (`test_comptes.py`), les règles d’accès (`test_regles.py`) et **aucune erreur JavaScript**.
 Après chaque modification, lancer les tests et ouvrir `index.html` dans un navigateur (ordinateur et largeur téléphone ~390 px).
 
 ## Documentation
@@ -94,7 +105,6 @@ Après chaque modification, lancer les tests et ouvrir `index.html` dans un navi
 ## Pistes ouvertes
 
 - Réorganisation des fenêtres et onglets (voir le PDF écran par écran).
-- Persistance (Firebase ou local) et vraie authentification.
 - Écarts entre campagnes (« on verra après »).
 - 31 emballages sans prix, 5 articles au kilo, 4 doublons probables (fourreaux), emballages pas encore affectés à des zones.
 - Le projet **Suivi des étiquettes** (QR sur les racks, lots) est volontairement **séparé** : ne pas le mélanger à ce dépôt.

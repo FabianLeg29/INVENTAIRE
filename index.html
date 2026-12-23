@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Inventaire — La Légumière</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-app-compat.js" integrity="sha384-+qAK62g9QN3/svEPVxD7iHwif8nebCQV1sf/iTpd2MAi6+M44jT/dtvLhVKmWuwg" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-auth-compat.js" integrity="sha384-K+SxO5bp1Ly6lZn4IFTEJfX5qYj0HF1mKtpUWL7YolF8aUpkBaOIiYnzqd8CGtcT" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-firestore-compat.js" integrity="sha384-1D+psA9+eBh0sZb1dZzMtrc8jF+cpBwReO4zJHZjsV8DapiJu8UfYWk9i47mMDeo" crossorigin="anonymous"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -263,16 +266,9 @@ function lineText(l) {
 }
 
 const S = {
-  user: 'Fab',
+  user: '',
   me: null,
-  users: [
-    { login: 'compta', pwd: 'demo', name: 'Comptabilité', role: 'admin', actif: true },
-    { login: 'fab', pwd: 'demo', name: 'Fab', role: 'admin', actif: true },
-    { login: 'marie', pwd: 'demo', name: 'Marie', role: 'compteur', zones: ['B1A', 'B1K', 'B1C', 'B2P', 'B2C'], actif: true },
-    { login: 'julien', pwd: 'demo', name: 'Julien', role: 'compteur', zones: ['LP1', 'LP2', 'LP3', 'CFN', 'CE1', 'CE2', 'CE3'], actif: true },
-    { login: 'earl.exemple', pwd: 'demo', name: 'EARL Exemple', role: 'producteur', societe: 'EARL Exemple', zones: ['PR1'], arts: [20, 23], actif: true },
-    { login: 'gaec.test', pwd: 'demo', name: 'GAEC Test', role: 'producteur', societe: 'GAEC Test', zones: ['PR2'], arts: [21, 22], actif: true }
-  ],
+  users: [],
   view: 'plan',
   zoneId: null,
   zoneTab: 'emb',
@@ -289,9 +285,9 @@ const S = {
   plans: [],
   zones: [
     { id: 'CFN', page: 1, name: 'CF Négative Ail', x: 364, y: 164, w: 63, h: 83, status: 'free', who: '' },
-    { id: 'B1A', page: 1, name: 'Zone B1 AOP', x: 428, y: 164, w: 102, h: 119, status: 'done', who: 'Marie' },
+    { id: 'B1A', page: 1, name: 'Zone B1 AOP', x: 428, y: 164, w: 102, h: 119, status: 'free', who: '' },
     { id: 'LP3', page: 1, name: 'CF LP3', x: 534, y: 213, w: 119, h: 68, status: 'free', who: '' },
-    { id: 'B1K', page: 1, name: 'Zone B1 Picking', x: 356, y: 286, w: 174, h: 172, status: 'busy', who: 'Marie' },
+    { id: 'B1K', page: 1, name: 'Zone B1 Picking', x: 356, y: 286, w: 174, h: 172, status: 'free', who: '' },
     { id: 'B1C', page: 1, name: 'Zone B1 Conditionnement', x: 346, y: 462, w: 184, h: 106, status: 'free', who: '' },
     { id: 'B2P', page: 1, name: 'Zone B2 Préparation', x: 534, y: 284, w: 119, h: 284, status: 'free', who: '' },
     { id: 'B2C', page: 1, name: 'Zone B2 Conditionnement LP', x: 656, y: 389, w: 281, h: 179, status: 'free', who: '' },
@@ -320,9 +316,7 @@ const S = {
     { id: 'C4', page: 2, name: 'Cellule C4', x: 908, y: 563, w: 32, h: 22, status: 'free', who: '' },
     { id: 'COC', page: 2, name: 'Zone Cocaign', x: 86, y: 561, w: 321, h: 174, status: 'free', who: '' },
     { id: 'CE8', page: 2, name: 'Cellule 8', x: 86, y: 480, w: 142, h: 79, status: 'free', who: '' },
-    { id: 'EX4', page: 2, name: 'Extérieur 4', x: 901, y: 760, w: 162, h: 29, status: 'free', who: '' },
-    { id: 'PR1', page: 0, owner: 'EARL Exemple', name: 'Stock EARL Exemple', x: 0, y: 0, w: 0, h: 0, status: 'free', who: '' },
-    { id: 'PR2', page: 0, owner: 'GAEC Test', name: 'Stock GAEC Test', x: 0, y: 0, w: 0, h: 0, status: 'free', who: '' }
+    { id: 'EX4', page: 2, name: 'Extérieur 4', x: 901, y: 760, w: 162, h: 29, status: 'free', who: '' }
   ],
   articles: [
     { id: 1, ref: 'EMB-001', name: 'Palette Europe', cat: 'emb', unit: 'unité', pcs: 1, prix: 9, zones: ['B1A', 'B2C', 'A2'] },
@@ -341,7 +335,7 @@ const S = {
     { id: 102, name: 'Barquette 500 g', poids: 0.5, embId: 3092, pcb: 10, colisDef: 2 },
     { id: 104, name: 'Sac filet 10 kg', poids: 10, embId: 7, pcb: 1, colisDef: 0 }
   ],
-  counts: { 'B1A|1': 34, 'B1K|2': 40 },
+  counts: {},
   lines: [],
   extra: {},
   nextId: 100
@@ -363,6 +357,8 @@ S.campaigns = [
 S.campId = 2;
 const FAMS = { CART: 'Cartons', CBOIS: 'Caisses bois', CPLA: 'Caisses plastique', PAL: 'Palettes et plats', FIL: 'Filets et poches', UVC: 'Barquettes et fourreaux', BIG: 'Big bags et palox', WG: 'Étiquettes WG', 'G+': 'Étiquettes G+', ADH: 'Adhésives', RUB: 'Rubans et bandes', AUT: 'Autres emballages' };
 const famOf = (a) => a.fam || 'AUT';
+// Reconnaissance par photo masquée : elle a besoin d'un petit serveur qui détient la clé (voir CLAUDE.md).
+const RECO_ACTIVE = false;
 /* ---------- Outils ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -585,7 +581,7 @@ function panelZone() {
   if (!openCamp()) banner += `<div class="banner busy">${I.lock}<span>Aucune campagne d’inventaire ouverte : la saisie est fermée.</span></div>`;
   else if (z.status === 'free' && !canCount(z)) banner += `<div class="banner busy">${I.lock}<span>Zone attribuée à <b>${esc(controllers(z.id).join(', ') || 'un autre compteur')}</b>. Vous pouvez la consulter mais pas la compter.</span></div>`;
   if (z.status === 'free' && canCount(z)) foot = `<button class="btn primary block" data-act="start">Commencer le comptage de cette zone</button>`;
-  else if (isMine(z)) foot = `<button class="btn reco block" data-act="recoStart">${I.scan}Reconnaître un article par photo</button>${isProd() ? '' : '<button class="btn ghost block" data-act="openAdd">+ Ajouter un article trouvé ici</button>'}<button class="btn dark block" data-act="finish">Terminer la zone</button>`;
+  else if (isMine(z)) foot = `${RECO_ACTIVE ? `<button class="btn reco block" data-act="recoStart">${I.scan}Reconnaître un article par photo</button>` : ''}${isProd() ? '' : '<button class="btn ghost block" data-act="openAdd">+ Ajouter un article trouvé ici</button>'}<button class="btn dark block" data-act="finish">Terminer la zone</button>`;
   else if (z.status === 'done' && isResp()) foot = `<button class="btn block" data-act="reopen">Rouvrir la zone</button>`;
   else if (z.status === 'busy' && isResp()) foot = `<button class="btn warn block" data-act="unlock">Débloquer (comptage abandonné)</button>`;
   return `<div class="scrim" data-act="closeZoneBg"><div class="panel" role="dialog" aria-modal="true" aria-labelledby="zt">
@@ -831,27 +827,27 @@ function viewAdmin() {
   if (tab === 'import') return `<div style="margin-bottom:14px">${tabs}</div>` + viewImport();
   if (tab === 'zones') return `<div style="margin-bottom:14px">${tabs}</div>` + viewZonesAdmin();
   const mps = S.articles.filter((a) => a.cat === 'mp');
-  const card = (u, i) => `<div class="line" style="background:var(--surface)">
-    <div class="row spread"><div><div class="item-name">${esc(u.name)}</div><div class="item-meta">Identifiant : <b>${esc(u.login)}</b> · ${ROLES[u.role]}</div></div>
-      <button class="chip" data-act="uActif" data-i="${i}" aria-pressed="${u.actif}" ${u.login === S.me.login || (u.role === 'admin' && !isAdmin()) ? 'disabled' : ''}>${u.actif ? 'Actif' : 'Désactivé'}</button></div>
+  const card = (u) => { const lock = u.uid === S.me.uid || (u.role === 'admin' && !isAdmin()), mail = parMail(u.role); return `<div class="line" style="background:var(--surface)">
+    <div class="row spread"><div><div class="item-name">${esc(u.name)}</div><div class="item-meta">${mail ? 'E-mail' : 'Identifiant'} : <b>${esc((mail ? u.email : u.login) || 'non renseigné')}</b> · ${ROLES[u.role] || ''}</div></div>
+      <button class="chip" data-act="uActif" data-u="${esc(u.uid)}" aria-pressed="${!!u.actif}" ${lock ? 'disabled' : ''}>${u.actif ? 'Actif' : 'Désactivé'}</button></div>
     <div class="line-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-      <label class="mini"><span>Rôle</span><select data-urole="${i}" ${u.login === S.me.login || (u.role === 'admin' && !isAdmin()) ? 'disabled' : ''}>${Object.entries(ROLES).filter(([k]) => isAdmin() || k !== 'admin' || u.role === 'admin').map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="mini"><span>Nouveau mot de passe</span><input type="text" autocomplete="off" placeholder="Laisser vide" data-upwd="${i}" ${u.role === 'admin' && !isAdmin() ? 'disabled' : ''}></label>
+      <label class="mini"><span>Rôle</span><select data-urole="${esc(u.uid)}" ${lock ? 'disabled' : ''}>${rolesPour(u.role).map((k) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${ROLES[k]}</option>`).join('')}</select></label>
+      <div class="mini"><span>Mot de passe oublié</span>${mail ? `<button class="btn" style="min-height:44px" data-act="uReset" data-u="${esc(u.uid)}" ${u.email && !(u.role === 'admin' && !isAdmin()) ? '' : 'disabled'}>Envoyer un e-mail</button>` : `<button class="btn" style="min-height:44px" data-act="uRedo" data-u="${esc(u.uid)}">Recréer l’accès</button>`}</div>
     </div>
     ${u.role === 'compteur' ? `
       <div class="small muted" style="font-weight:600">Zones à contrôler (aucune cochée = toutes)</div>
-      <div class="row">${S.zones.filter((z) => !z.owner).map((z) => `<button class="zchip" style="padding:0 8px" data-act="uZone" data-i="${i}" data-id="${z.id}" aria-pressed="${(u.zones || []).includes(z.id)}" title="${esc(z.name)}">${esc(z.id)}</button>`).join('')}</div>` : ''}
+      <div class="row">${S.zones.filter((z) => !z.owner).map((z) => `<button class="zchip" style="padding:0 8px" data-act="uZone" data-u="${esc(u.uid)}" data-id="${z.id}" aria-pressed="${(u.zones || []).includes(z.id)}" title="${esc(z.name)}">${esc(z.id)}</button>`).join('')}</div>` : ''}
     ${u.role === 'producteur' ? `
-      <label class="mini"><span>Société</span><input value="${esc(u.societe || '')}" data-usoc="${i}"></label>
+      <label class="mini"><span>Société</span><input value="${esc(u.societe || '')}" data-usoc="${esc(u.uid)}"></label>
       <div class="small muted" style="font-weight:600">Zones accessibles</div>
-      <div class="row">${S.zones.filter((z) => z.owner).map((z) => `<button class="zchip" style="padding:0 10px" data-act="uZone" data-i="${i}" data-id="${z.id}" aria-pressed="${(u.zones || []).includes(z.id)}">${esc(z.name)}</button>`).join('')}
-        <button class="btn ghost" style="min-height:36px" data-act="uNewZone" data-i="${i}">+ Créer sa zone</button></div>
+      <div class="row">${S.zones.filter((z) => z.owner).map((z) => `<button class="zchip" style="padding:0 10px" data-act="uZone" data-u="${esc(u.uid)}" data-id="${z.id}" aria-pressed="${(u.zones || []).includes(z.id)}">${esc(z.name)}</button>`).join('')}
+        <button class="btn ghost" style="min-height:36px" data-act="uNewZone" data-u="${esc(u.uid)}">+ Créer sa zone</button></div>
       <div class="small muted" style="font-weight:600">Produits qu’il peut déclarer</div>
-      <div class="row">${mps.map((a) => `<button class="zchip" style="padding:0 10px" data-act="uArt" data-i="${i}" data-id="${a.id}" aria-pressed="${(u.arts || []).includes(a.id)}">${esc(a.name)}</button>`).join('')}</div>` : ''}
-  </div>`;
+      <div class="row">${mps.map((a) => `<button class="zchip" style="padding:0 10px" data-act="uArt" data-u="${esc(u.uid)}" data-id="${a.id}" aria-pressed="${(u.arts || []).includes(a.id)}">${esc(a.name)}</button>`).join('')}</div>` : ''}
+  </div>`; };
   return `<div style="margin-bottom:14px">${tabs}</div>
   <div class="section-title"><h2>Comptes et accès</h2><button class="btn primary" data-act="uNew">+ Nouveau compte</button></div>
-  <p class="small muted" style="margin-top:0">Un producteur ne voit que ses zones et les produits cochés ici. Son stock s’ajoute à celui de La Légumière dans les Résultats, avec le détail par société.</p>
+  <p class="small muted" style="margin-top:0">Administrateurs et responsables se connectent avec leur adresse e-mail ; compteurs et producteurs avec un identifiant simple. Un producteur ne voit que ses zones et les produits cochés ici. Son stock s’ajoute à celui de La Légumière dans les Résultats, avec le détail par société.</p>
   <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${S.users.map(card).join('')}</div>`;
 }
 function viewZonesAdmin() {
@@ -1005,7 +1001,7 @@ const frDate = (iso) => iso ? iso.split('-').reverse().join('/') : '';
 function storageReport() {
   let photos = 0; S.articles.forEach((a) => { if (a.photo) photos += Math.round(a.photo.length * 0.75); });
   const plans = S.plans.reduce((t, p) => t + Math.round((p.img || '').length * 0.75), 0);
-  const ref = bytes({ a: S.articles.map((a) => Object.assign({}, a, { photo: undefined })), c: S.conds, z: S.zones, u: S.users.map((u) => Object.assign({}, u, { pwd: undefined })), p: S.plans.map((p) => Object.assign({}, p, { img: undefined })) });
+  const ref = bytes({ a: S.articles.map((a) => Object.assign({}, a, { photo: undefined })), c: S.conds, z: S.zones, u: S.users, p: S.plans.map((p) => Object.assign({}, p, { img: undefined })) });
   const cur = bytes(snapshot());
   const arch = S.campaigns.filter((c) => c.snap).reduce((t, c) => t + bytes(c.snap), 0);
   return { photos, plans, ref, cur, arch, db: ref + cur + arch };
@@ -1042,20 +1038,167 @@ function viewCampaigns() {
     <div class="small">Base de données estimée : <b>${fmtB(r.db)}</b> sur 1 Go (limite Firebase)</div>
     <div class="meter" style="width:100%;height:12px"><span style="width:${Math.min(100, pct)}%"></span></div>
     <div class="small muted">Paramétrage ${fmtB(r.ref)} · campagne en cours ${fmtB(r.cur)} · archives ${fmtB(r.arch)}. Une campagne archivée pèse environ ${fmtB(perCamp)} : à 4 campagnes par an, la limite est très loin (plus de ${fmtN(Math.floor(GO / perCamp / 1000) * 1000)} campagnes).</div>
-    <div class="small muted">Photos (${fmtB(r.photos)}) et plans (${fmtB(r.plans)}) : à stocker dans Firebase Storage et non dans la base, compressés et une seule fois par article, jamais copiés dans les campagnes.</div>
+    <div class="small muted">Photos (${fmtB(r.photos)}) et plans (${fmtB(r.plans)}) : enregistrés en petit format dans la base, une seule fois par article, jamais copiés dans les campagnes.</div>
   </div>`;
 }
+/* ---------- Connexion et comptes (Firebase) ---------- */
+// Cette configuration n'est pas secrète : c'est l'adresse du projet. La protection vient de firestore.rules.
+const FB_CONFIG = {
+  apiKey: 'AIzaSyCwfIm8a55r1XV9_zHxXz8B0wbIvyN9r7Q',
+  authDomain: 'inventaire-leg.firebaseapp.com',
+  projectId: 'inventaire-leg',
+  storageBucket: 'inventaire-leg.firebasestorage.app',
+  messagingSenderId: '998499350382',
+  appId: '1:998499350382:web:483155c37b356bbff4337f'
+};
+// Firebase exige une adresse : « marie » devient « marie@… » en coulisses. Aucun courrier n'y arrive.
+const ID_DOMAINE = 'inventaire-leg.firebaseapp.com';
+const FB = { auth: null, db: null, app2: null, stopMe: null, stopUsers: null };
+const parMail = (role) => role === 'admin' || role === 'responsable';
+const rolesPour = (role) => (parMail(role) ? ['admin', 'responsable'] : ['compteur', 'producteur']).filter((k) => k !== 'admin' || isAdmin() || role === 'admin');
+const userById = (uid) => S.users.find((u) => u.uid === uid);
+const idValide = (v) => /^[a-z0-9]+([._-][a-z0-9]+)*$/.test(v);
+const adresseDe = (id) => id.includes('@') ? id : id + '@' + ID_DOMAINE;
+function fbErreur(e) {
+  const c = String(e && e.code || '');
+  if (/invalid-credential|wrong-password|user-not-found|invalid-email|invalid-login/.test(c)) return 'Identifiant ou mot de passe incorrect.';
+  if (/too-many-requests/.test(c)) return 'Trop d’essais. Patientez quelques minutes puis recommencez.';
+  if (/network|unavailable/.test(c)) return 'Pas de connexion internet. Vérifiez le réseau puis recommencez.';
+  if (/weak-password|password-does-not-meet/.test(c)) return 'Mot de passe trop faible : choisissez-en un plus long.';
+  if (/user-disabled/.test(c)) return 'Ce compte est désactivé.';
+  if (/permission-denied/.test(c)) return 'Action refusée : vos droits ne le permettent pas.';
+  return 'Une erreur est survenue (' + (c || (e && e.message) || 'inconnue') + ').';
+}
+function fbOptions(app) {
+  const auth = app.auth(); auth.languageCode = 'fr';
+  if (window.INV_EMULATEUR) auth.useEmulator('http://127.0.0.1:9099', { disableWarnings: true }); // tests automatiques uniquement
+  return auth;
+}
+function startAuth() {
+  if (!window.firebase || !firebase.auth || !firebase.firestore) { S.auth = 'ko'; S.lgErr = 'Connexion impossible : vérifiez internet puis rechargez la page.'; render(); return; }
+  const cfg = window.INV_EMULATEUR ? Object.assign({}, FB_CONFIG, { projectId: 'demo-inventaire' }) : FB_CONFIG;
+  const app = firebase.initializeApp(cfg);
+  FB.app2 = firebase.initializeApp(cfg, 'creation'); // crée des comptes sans déconnecter l'administrateur
+  FB.auth = fbOptions(app); FB.auth2 = fbOptions(FB.app2);
+  FB.auth2.setPersistence('none');
+  FB.db = app.firestore();
+  if (window.INV_EMULATEUR) FB.db.useEmulator('127.0.0.1', 8080);
+  FB.auth.onAuthStateChanged((user) => {
+    stopListen();
+    S.auth = user ? 'load' : 'out';
+    S.me = null; S.user = ''; S.users = []; S.zoneId = null; S.sheet = null; S.nu = null; S.placing = null; S.imp = null; S.viewCamp = null; S.lgBusy = false;
+    if (user) FB.stopMe = FB.db.collection('users').doc(user.uid).onSnapshot((d) => onProfil(user, d), (e) => refuse(fbErreur(e)));
+    render();
+  });
+}
+function stopListen() { ['stopMe', 'stopUsers'].forEach((k) => { if (FB[k]) FB[k](); FB[k] = null; }); }
+function refuse(msg) { S.lgErr = msg; FB.auth.signOut(); }
+function lireProfil(d) {
+  const v = d.data();
+  const u = Object.assign({}, v, { uid: d.id, name: String(v.name || v.login || v.email || 'Sans nom'), zones: v.zones || [], arts: v.arts || [] });
+  if (u.role === 'producteur') u.societe = u.societe || u.name;
+  return u;
+}
+function onProfil(user, d) {
+  if (!d.exists && d.metadata.fromCache) { S.lgErr = 'Pas de connexion internet : nouvel essai en cours…'; render(); return; }
+  if (!d.exists) { refuse('Ce compte n’a pas encore d’accès. Demandez à un administrateur.'); return; }
+  const u = lireProfil(d);
+  if (u.actif !== true) { refuse('Ce compte est désactivé.'); return; }
+  if (!ROLES[u.role]) { refuse('Le rôle de ce compte n’est pas reconnu. Demandez à un administrateur.'); return; }
+  if (parMail(u.role) && !u.email) u.email = user.email;
+  const avant = S.me;
+  if (avant && JSON.stringify(avant) === JSON.stringify(u)) return;
+  S.me = u; S.user = u.name; S.auth = 'in'; S.lgErr = '';
+  if (!avant) { S.view = 'plan'; S.zoneId = null; }
+  if (!avant || avant.role !== u.role) listenUsers();
+  if (isProd()) S.users = [u];
+  zonesProducteurs(); render();
+}
+function listenUsers() {
+  if (FB.stopUsers) FB.stopUsers();
+  FB.stopUsers = null; S.users = [];
+  if (isProd()) return;
+  const col = FB.db.collection('users');
+  // Un compteur ne lit que la liste des compteurs (pour savoir qui contrôle quelle zone).
+  FB.stopUsers = (isResp() ? col : col.where('role', '==', 'compteur')).onSnapshot((q) => {
+    const list = q.docs.map(lireProfil).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+    if (JSON.stringify(list) === JSON.stringify(S.users)) return;
+    S.users = list; zonesProducteurs(); render();
+  }, (e) => toast(fbErreur(e)));
+}
+// Tant que les zones ne sont pas enregistrées (étape 2), celles des producteurs sont recréées depuis leur compte.
+function zonesProducteurs() {
+  S.users.filter((u) => u.role === 'producteur').forEach((u) => u.zones.forEach((id) => {
+    const z = zoneById(id);
+    if (!z) S.zones.push({ id, page: 0, owner: u.societe, name: 'Stock ' + u.societe, x: 0, y: 0, w: 0, h: 0, status: 'free', who: '', auto: true });
+    else if (z.auto && z.owner !== u.societe) { z.owner = u.societe; z.name = 'Stock ' + u.societe; }
+  }));
+}
+function saveUser(uid, patch) {
+  return FB.db.collection('users').doc(uid).update(patch).catch((e) => toast(fbErreur(e)));
+}
+function motDePasseHasard() { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('') + 'A!'; }
+async function creerCompte() {
+  const n = S.nu; if (!n || n.busy) return;
+  const mail = parMail(n.role), name = n.name.trim(), id = (mail ? n.email : n.login).trim().toLowerCase();
+  const stop = (m) => { n.err = m; n.busy = false; render(); };
+  if (!name) return stop('Indiquez le nom.');
+  if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)) return stop('Indiquez une adresse e-mail valide.');
+  if (!mail && !idValide(id)) return stop('Identifiant : lettres sans accent, chiffres, point ou tiret, sans espace (ex. marie ou earl.martin).');
+  if (!mail && n.pw.length < 6) return stop('Le mot de passe doit avoir au moins 6 caractères.');
+  if (S.users.some((u) => u.uid !== n.from && norm(u.name) === norm(name))) return stop('Ce nom est déjà utilisé : ajoutez par exemple l’initiale du nom de famille.');
+  n.err = ''; n.busy = true; render();
+  let cred;
+  try { cred = await FB.auth2.createUserWithEmailAndPassword(adresseDe(id), mail ? motDePasseHasard() : n.pw); }
+  catch (e) {
+    if (!/email-already-in-use/.test(e.code || '')) return stop(fbErreur(e));
+    return stop(n.from || mail || !S.users.some((u) => u.login === id)
+      ? 'Un ancien accès existe encore. Dans Firebase › Authentication › Utilisateurs, supprimez la ligne « ' + adresseDe(id) + ' », puis recommencez ici.'
+      : 'Cet identifiant est déjà pris.');
+  }
+  try {
+    const col = FB.db.collection('users'), old = n.from && userById(n.from), b = FB.db.batch();
+    const p = old ? Object.assign({}, old) : { name, role: n.role, actif: true, zones: [], arts: [] };
+    delete p.uid;
+    if (mail) p.email = id; else p.login = id;
+    if (!old && n.role === 'producteur') p.societe = name;
+    b.set(col.doc(cred.user.uid), p);
+    if (old) b.delete(col.doc(old.uid));
+    await b.commit();
+  } catch (e) { try { await cred.user.delete(); } catch (e2) { /* l'accès sans profil n'ouvre rien */ } return stop(fbErreur(e)); }
+  FB.auth2.signOut();
+  let msg = n.from ? 'Accès recréé pour ' + name + '.' : 'Compte créé pour ' + name + '.';
+  if (mail) { try { await FB.auth.sendPasswordResetEmail(id); msg += ' Un e-mail lui permet de choisir son mot de passe.'; } catch (e) { msg += ' L’e-mail n’est pas parti : utilisez « Envoyer un e-mail » sur sa fiche.'; } }
+  if (S.nu === n) { S.sheet = null; S.nu = null; }
+  toast(msg);
+}
+function sheetNewUser() {
+  const n = S.nu, mail = parMail(n.role), redo = !!n.from;
+  const f = (k, lab, type, extra = '') => `<div class="field"><label for="nu-${k}">${lab}</label><input id="nu-${k}" type="${type}" data-nu="${k}" value="${esc(n[k])}" autocomplete="off" autocapitalize="none" ${extra}></div>`;
+  return `<div class="sheet-wrap"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st">
+    <div class="sheet-head"><h3 id="st">${redo ? 'Recréer l’accès de ' + esc(n.name) : 'Nouveau compte'}</h3><button class="icon-btn" data-act="closeSheet" aria-label="Fermer">${I.close}</button></div>
+    <div class="sheet-body">
+      ${redo ? `<div class="small">1. Dans Firebase › Authentication › Utilisateurs, supprimez la ligne <b>${esc(adresseDe(n.login))}</b>.<br>2. Choisissez ici un nouveau mot de passe. Ses zones et son rôle sont conservés.</div>`
+        : `<div class="field"><label for="nu-role">Rôle</label><select id="nu-role" data-nu="role">${Object.keys(ROLES).filter((k) => k !== 'admin' || isAdmin()).map((k) => `<option value="${k}" ${n.role === k ? 'selected' : ''}>${ROLES[k]}</option>`).join('')}</select></div>
+      ${f('name', n.role === 'producteur' ? 'Société' : 'Nom affiché', 'text')}
+      ${mail ? f('email', 'Adresse e-mail', 'email') : f('login', 'Identifiant (ex. marie)', 'text')}`}
+      ${mail ? '<div class="small muted">La personne recevra un e-mail pour choisir son mot de passe (vérifier les courriers indésirables).</div>' : f('pw', 'Mot de passe (6 caractères minimum)', 'text') + '<div class="small muted">Notez-le et transmettez-le à la personne : il ne sera plus affiché ensuite.</div>'}
+      ${n.err ? `<div class="banner busy" role="alert"><span>${esc(n.err)}</span></div>` : ''}
+      <button class="btn primary block" data-act="uCreate" ${n.busy ? 'disabled' : ''}>${n.busy ? 'Enregistrement…' : redo ? 'Recréer l’accès' : 'Créer le compte'}</button>
+    </div></div></div>`;
+}
 function viewLogin() {
+  const wait = !S.auth || S.auth === 'load';
   return `<div class="login"><div class="login-card">
     <h1 style="font-size:28px">Inventaire</h1><div class="muted" style="margin-bottom:16px">La Légumière</div>
-    <div class="field"><label for="lg-id">Identifiant</label><input id="lg-id" autocomplete="username" autocapitalize="none" value="${esc(S.lgId || '')}"></div>
+    ${wait ? `<div class="row"><div class="spin" aria-hidden="true"></div><span>${esc(S.lgErr || 'Connexion en cours…')}</span></div>` : `
+    <div class="field"><label for="lg-id">Identifiant ou adresse e-mail</label><input id="lg-id" autocomplete="username" autocapitalize="none" value="${esc(S.lgId || '')}"></div>
     <div class="field"><label for="lg-pw">Mot de passe</label><input id="lg-pw" type="password" autocomplete="current-password"></div>
-    ${S.lgErr ? `<div class="banner busy"><span>${esc(S.lgErr)}</span></div>` : ''}
-    <button class="btn primary block" data-act="login">Se connecter</button>
-    <div class="help" style="margin-top:6px">Comptes de démonstration (mot de passe <b>demo</b>) : <b>compta</b> et <b>fab</b> (administrateurs, voient les prix), <b>marie</b> et <b>julien</b> (compteurs), <b>earl.exemple</b> et <b>gaec.test</b> (producteurs).</div>
+    ${S.lgErr ? `<div class="banner busy" role="alert"><span>${esc(S.lgErr)}</span></div>` : ''}${S.lgInfo ? `<div class="help">${esc(S.lgInfo)}</div>` : ''}
+    <button class="btn primary block" data-act="login" ${S.lgBusy || S.auth === 'ko' ? 'disabled' : ''}>${S.lgBusy ? 'Connexion…' : 'Se connecter'}</button>
+    <button class="btn ghost block" style="margin-top:10px" data-act="forgot" ${S.auth === 'ko' ? 'disabled' : ''}>Mot de passe oublié ?</button>`}
   </div></div>`;
 }
-
 /* ---------- Import CSV du plan de stockage ---------- */
 const norm = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const IMP_FIELDS = [
@@ -1299,11 +1442,11 @@ function render() {
     <header class="top"><h1>Inventaire<small>${openCamp() ? esc(openCamp().name) + ' · en cours' : 'Aucune campagne ouverte'}</small></h1>
       <div class="who"><span><b>${esc(S.me.name)}</b><br><span class="small">${ROLES[S.me.role]}</span></span><button class="btn" style="min-height:44px" data-act="logout">Déconnexion</button></div>
     </header>
-    <main>${body}</main>
+    <main><div class="banner busy" style="margin-bottom:14px"><span><b>Application en construction.</b> Seuls les comptes sont enregistrés : les comptages et les réglages seront perdus au prochain rechargement.</span></div>${body}</main>
   </div>
   <nav class="nav" aria-label="Navigation"><div class="nav-in" style="grid-template-columns:repeat(${navs.length},minmax(0,1fr))">${navs.map(([k, l, ic]) => `<button data-act="nav" data-id="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${ic}${l}${k === 'valid' && pend ? `<span class="pill">${pend}</span>` : ''}${k === 'articles' && isAdmin() && S.articles.some((a) => a.pending) ? `<span class="pill">${S.articles.filter((a) => a.pending).length}</span>` : ''}</button>`).join('')}</div></nav>
   ${S.zoneId ? panelZone() : ''}
-  ${S.sheet === 'add' ? sheetAdd() : ''}${S.sheet === 'newArt' ? sheetNewArt() : ''}${S.sheet === 'editArt' ? sheetEditArt() : ''}${S.sheet === 'reco' ? sheetReco() : ''}
+  ${S.sheet === 'add' ? sheetAdd() : ''}${S.sheet === 'newArt' ? sheetNewArt() : ''}${S.sheet === 'editArt' ? sheetEditArt() : ''}${S.sheet === 'reco' ? sheetReco() : ''}${S.sheet === 'newUser' ? sheetNewUser() : ''}
   ${S.placing ? placeOverlay() : ''}
   ${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ''}`;
   if (S.placing) bindPlace();
@@ -1471,7 +1614,7 @@ const actions = {
   addCat: (el) => { S.addCat = el.dataset.id; S.search = ''; S.addFam = 'all'; render(); },
   addFam: (el) => { S.addFam = el.dataset.id; render(); },
   openNewArt: () => { if (S.artTab === 'cond') { S.conds.push({ id: S.nextId++, name: 'Nouveau conditionnement', poids: 0, embId: 0, pcb: 1, colisDef: 0 }); render(); return; } S.sheet = 'newArt'; S.naZones = []; S.addCat = S.artTab === 'mp' ? 'mp' : S.artTab === 'emb' ? 'emb' : null; render(); },
-  closeSheet: () => { S.sheet = null; S.reco = null; render(); },
+  closeSheet: () => { S.sheet = null; S.reco = null; S.nu = null; render(); },
   addExisting: (el) => { const a = artById(Number(el.dataset.id)); focusArticle(a); toast(a.name + ' ajouté à la zone.'); },
   naZone: (el) => { const z = el.dataset.id; S.naZones = S.naZones.includes(z) ? S.naZones.filter((x) => x !== z) : S.naZones.concat(z); el.setAttribute('aria-pressed', S.naZones.includes(z)); },
   createArt: (el) => {
@@ -1498,7 +1641,7 @@ const actions = {
     render();
   },
   photo: (el) => { S.photoMode = 'ref'; S.photoTarget = Number(el.dataset.id); const inp = $('#photoInput'); inp.setAttribute('capture', 'environment'); inp.click(); },
-  recoStart: () => { S.photoMode = 'reco'; const inp = $('#photoInput'); inp.removeAttribute('capture'); inp.click(); },
+  recoStart: () => { if (!RECO_ACTIVE) return; S.photoMode = 'reco'; const inp = $('#photoInput'); inp.removeAttribute('capture'); inp.click(); },
   recoAlt: (el) => { S.reco.pick = Number(el.dataset.i); S.reco.id = S.reco.cands[S.reco.pick].id; render(); },
   recoOk: () => {
     const a = artById(S.reco.id);
@@ -1513,15 +1656,25 @@ const actions = {
   edDelete: () => { const a = artById(S.editId); if (!a || !isAdmin()) return; S.articles = S.articles.filter((x) => x.id !== a.id); Object.keys(S.extra).forEach((z) => { S.extra[z] = S.extra[z].filter((x) => x !== a.id); }); S.sheet = null; toast(a.name + ' supprimé.'); },
   toggleColis: (el) => { if (!isAdmin()) return; const a = artById(Number(el.dataset.id)); a.colis = !a.colis; render(); },
   validate: (el) => { const l = S.lines.find((x) => x.id === Number(el.dataset.id)); if (Number(l.kg) > 0) { l.validated = true; toast('Ligne validée.'); } },
-  login: () => {
+  login: async () => {
+    if (S.lgBusy || !FB.auth) return;
     const id = $('#lg-id').value.trim().toLowerCase(), pw = $('#lg-pw').value;
-    const u = S.users.find((x) => x.login === id);
-    S.lgId = id;
-    if (!u || u.pwd !== pw) { S.lgErr = 'Identifiant ou mot de passe incorrect.'; render(); return; }
-    if (!u.actif) { S.lgErr = 'Ce compte est désactivé.'; render(); return; }
-    S.me = u; S.user = u.name; S.lgErr = ''; S.view = 'plan'; S.zoneId = null; render();
+    S.lgId = id; S.lgErr = ''; S.lgInfo = '';
+    if (!id || !pw) { S.lgErr = 'Indiquez votre identifiant et votre mot de passe.'; render(); return; }
+    S.lgBusy = true; render();
+    try { await FB.auth.signInWithEmailAndPassword(adresseDe(id), pw); }
+    catch (e) { S.lgErr = fbErreur(e); }
+    S.lgBusy = false; if (!S.me) render();
   },
-  logout: () => { S.me = null; S.zoneId = null; S.sheet = null; S.lgId = ''; render(); },
+  forgot: async () => {
+    if (!FB.auth) return;
+    const id = $('#lg-id').value.trim().toLowerCase(); S.lgId = id; S.lgErr = ''; S.lgInfo = '';
+    if (!id.includes('@')) { S.lgInfo = 'Compteurs et producteurs : demandez un nouveau mot de passe à un administrateur. Administrateurs et responsables : saisissez votre adresse e-mail ci-dessus, puis touchez à nouveau « Mot de passe oublié ? ».'; render(); return; }
+    try { await FB.auth.sendPasswordResetEmail(id); S.lgInfo = 'Si un compte existe à cette adresse, un e-mail vient d’être envoyé. Vérifiez aussi les courriers indésirables.'; }
+    catch (e) { if (/user-not-found/.test(e.code || '')) S.lgInfo = 'Si un compte existe à cette adresse, un e-mail vient d’être envoyé. Vérifiez aussi les courriers indésirables.'; else S.lgErr = fbErreur(e); }
+    render();
+  },
+  logout: () => { S.lgId = ''; S.lgErr = ''; S.lgInfo = ''; FB.auth.signOut(); },
   planAdd: () => { S.planTarget = 'new'; $('#planInput').click(); },
   planReplace: (el) => { S.planTarget = Number(el.dataset.id); $('#planInput').click(); },
   planDel: (el) => { const id = Number(el.dataset.id); S.plans = S.plans.filter((p) => p.id !== id); S.zones.forEach((z) => { if (z.page === id) { z.page = 0; z.w = z.h = 0; delete z.pts; } }); toast('Plan supprimé : ses zones passent hors plan.'); },
@@ -1559,15 +1712,16 @@ const actions = {
   campView: (el) => { S.viewCamp = Number(el.dataset.id); S.view = 'results'; render(); window.scrollTo(0, 0); },
   campBack: () => { S.viewCamp = null; render(); },
   adminTab: (el) => { S.adminTab = el.dataset.id; render(); },
-  uNew: () => { const n = S.users.length + 1; S.users.push({ login: 'compte' + n, pwd: 'demo', name: 'Nouveau compte ' + n, role: 'producteur', societe: '', zones: [], arts: [], actif: true }); render(); toast('Compte créé : identifiant compte' + n + ', mot de passe demo.'); },
-  uActif: (el) => { const u = S.users[Number(el.dataset.i)]; u.actif = !u.actif; render(); },
-  uZone: (el) => { const u = S.users[Number(el.dataset.i)]; const z = el.dataset.id; u.zones = (u.zones || []).includes(z) ? u.zones.filter((x) => x !== z) : (u.zones || []).concat(z); render(); },
-  uArt: (el) => { const u = S.users[Number(el.dataset.i)]; const a = Number(el.dataset.id); u.arts = (u.arts || []).includes(a) ? u.arts.filter((x) => x !== a) : (u.arts || []).concat(a); render(); },
+  uNew: () => { S.nu = { role: 'compteur', name: '', login: '', email: '', pw: '', err: '' }; S.sheet = 'newUser'; render(); },
+  uRedo: (el) => { const u = userById(el.dataset.u); S.nu = { from: u.uid, role: u.role, name: u.name, login: u.login || '', email: '', pw: '', err: '' }; S.sheet = 'newUser'; render(); },
+  uCreate: () => creerCompte(),
+  uReset: async (el) => { const u = userById(el.dataset.u); try { await FB.auth.sendPasswordResetEmail(u.email); toast('E-mail envoyé à ' + u.email + '.'); } catch (e) { toast(fbErreur(e)); } },
+  uActif: (el) => { const u = userById(el.dataset.u); saveUser(u.uid, { actif: !u.actif }); },
+  uZone: (el) => { const u = userById(el.dataset.u); const z = el.dataset.id; saveUser(u.uid, { zones: u.zones.includes(z) ? u.zones.filter((x) => x !== z) : u.zones.concat(z) }); },
+  uArt: (el) => { const u = userById(el.dataset.u); const a = Number(el.dataset.id); saveUser(u.uid, { arts: u.arts.includes(a) ? u.arts.filter((x) => x !== a) : u.arts.concat(a) }); },
   uNewZone: (el) => {
-    const u = S.users[Number(el.dataset.i)]; const soc = u.societe || u.name;
-    let id = 'PR' + (S.zones.filter((z) => z.owner).length + 1); while (zoneById(id)) id += '+';
-    S.zones.push({ id, page: 0, owner: soc, name: 'Stock ' + soc, x: 0, y: 0, w: 0, h: 0, status: 'free', who: '' });
-    u.zones = (u.zones || []).concat(id); render(); toast('Zone ' + id + ' créée pour ' + soc + '.');
+    const u = userById(el.dataset.u); let n = 1; while (zoneById('PR' + n)) n++;
+    saveUser(u.uid, { zones: u.zones.concat('PR' + n) }); toast('Zone PR' + n + ' créée pour ' + u.societe + '.');
   },
   impPick: () => $('#csvInput').click(),
   impCancel: () => { S.imp = null; render(); },
@@ -1772,8 +1926,7 @@ document.addEventListener('input', (e) => {
       }
       const sm = document.querySelector(`[data-sum="${l.id}"]`); if (sm) sm.innerHTML = l.condId && Number(l.colis) > 0 ? lineSummary(l) : '';
     } }
-  if (t.dataset.upwd !== undefined && t.value) { S.users[Number(t.dataset.upwd)].pwd = t.value; }
-  if (t.dataset.usoc !== undefined) { const u = S.users[Number(t.dataset.usoc)]; const old = u.societe; u.societe = t.value; u.name = t.value || u.name; S.zones.forEach((z) => { if (old && z.owner === old && (u.zones || []).includes(z.id)) z.owner = t.value; }); }
+  if (t.dataset.nu) { S.nu[t.dataset.nu] = t.value; }
   if (t.dataset.zname !== undefined) { zoneById(t.dataset.zname).name = t.value; }
   if (t.dataset.pname !== undefined) { planById(Number(t.dataset.pname)).name = t.value; }
   if (t.dataset.ed) { const a = artById(S.editId); const k = t.dataset.ed; a[k] = k === 'pcs' ? Math.max(1, Number(t.value) || 1) : k === 'prix' ? (Number(t.value) || 0) : t.value; if (k === 'name' || k === 'ref') a.todo = false; }
@@ -1793,7 +1946,9 @@ document.addEventListener('change', (e) => {
   if (t.dataset.zpage !== undefined) { const z = zoneById(t.dataset.zpage); z.page = Number(t.value); z.x = z.y = z.w = z.h = 0; delete z.pts; render(); }
   if (t.dataset.zowner !== undefined) { const z = zoneById(t.dataset.zowner); z.owner = t.value || undefined; render(); }
   if (t.hasAttribute('data-ncdate')) { const n = $('#nc-name'); if (n) n.value = 'Inventaire au ' + frDate(t.value); }
-  if (t.dataset.urole) { const u = S.users[Number(t.dataset.urole)]; u.role = t.value; u.zones = []; if (u.role === 'producteur') { u.arts = u.arts || []; } render(); }
+  if (t.dataset.usoc) { const v = t.value.trim(); if (v) saveUser(t.dataset.usoc, { societe: v, name: v }); else render(); }
+  if (t.dataset.nu === 'role') render();
+  if (t.dataset.urole) { const u = userById(t.dataset.urole); saveUser(u.uid, t.value === 'producteur' ? { role: t.value, zones: [], arts: u.arts || [], societe: u.societe || u.name } : { role: t.value, zones: [] }); }
   if (t.dataset.impopt) { const k = t.dataset.impopt; S.imp[k] = (k === 'skipSorti' || k === 'validZones') ? t.checked : Number(t.value); render(); }
   if (t.dataset.impmap) { S.imp.map[t.dataset.impmap] = Number(t.value); impRefresh(); render(); }
   if (t.dataset.impval) { const k = { zone: 'zoneMap', prod: 'prodMap', cond: 'condMap' }[t.dataset.impval]; S.imp[k][t.dataset.v] = t.value; }
@@ -1830,6 +1985,7 @@ $('#planInput').addEventListener('change', (e) => readImage(e.target, async (d0)
 }));
 
 render();
+startAuth();
 
 </script>
 </body>

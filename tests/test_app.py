@@ -2,49 +2,13 @@
 
 Lancer depuis la racine du dépôt :  pytest -q
 """
-from pathlib import Path
+from conftest import ROOT, essai, login
 
-import pytest
-from playwright.sync_api import sync_playwright
-
-ROOT = Path(__file__).resolve().parents[1]
-APP = (ROOT / "index.html").as_uri()
 CSV = ROOT / "tests" / "fixtures" / "stock-2026-11-20.csv"
 
 
-@pytest.fixture(scope="module")
-def browser():
-    with sync_playwright() as p:
-        b = p.chromium.launch()
-        yield b
-        b.close()
-
-
-@pytest.fixture
-def page(browser):
-    ctx = browser.new_context(viewport={"width": 1280, "height": 860})
-    pg = ctx.new_page()
-    pg.js_errors = []
-    pg.on("pageerror", lambda e: pg.js_errors.append(str(e)))
-    # Pas de réseau nécessaire pour ces tests : polices et service photo coupés.
-    pg.route("https://fonts.*/**", lambda r: r.abort())
-    pg.route("https://api.anthropic.com/**", lambda r: r.abort())
-    pg.goto(APP)
-    pg.wait_for_timeout(400)
-    yield pg
-    assert pg.js_errors == [], pg.js_errors
-    ctx.close()
-
-
-def login(pg, user):
-    pg.fill("#lg-id", user)
-    pg.fill("#lg-pw", "demo")
-    pg.click("[data-act=login]")
-    pg.wait_for_timeout(200)
-
-
 def test_connexion_et_plans(page):
-    login(page, "fab")
+    login(page, "fab@exemple.fr")
     assert page.evaluate("S.plans.length") == 2
     assert page.evaluate("S.zones.length") >= 33
     page.click('[data-act=planPage][data-id="2"]')
@@ -53,10 +17,8 @@ def test_connexion_et_plans(page):
 
 
 def test_mauvais_mot_de_passe(page):
-    page.fill("#lg-id", "fab")
-    page.fill("#lg-pw", "faux")
-    page.click("[data-act=login]")
-    page.wait_for_timeout(150)
+    essai(page, "fab@exemple.fr", "mauvais-mdp")
+    page.wait_for_selector("text=Identifiant ou mot de passe incorrect")
     assert page.evaluate("S.me") is None
 
 
@@ -81,7 +43,7 @@ def test_prix_caches_aux_compteurs(page):
 
 
 def test_import_frigo_valide_les_cellules(page):
-    login(page, "fab")
+    login(page, "fab@exemple.fr")
     page.click("[data-act=nav][data-id=admin]")
     page.click("[data-act=adminTab][data-id=import]")
     with page.expect_file_chooser() as fc:
@@ -100,7 +62,7 @@ def test_import_frigo_valide_les_cellules(page):
 
 
 def test_dessin_zone_par_points(page):
-    login(page, "fab")
+    login(page, "fab@exemple.fr")
     page.evaluate("S.view='admin'; S.adminTab='zones'; render()")
     page.click('[data-act=zPlace][data-id="COC"]')
     page.click("[data-act=placeClear]")
@@ -122,18 +84,30 @@ def test_vue_producteur(page):
     login(page, "earl.exemple")
     labels = page.locator("[data-act=nav]").all_inner_texts()
     assert len(labels) == 2
+    assert page.locator("text=Stock EARL Exemple").count() >= 1
 
 
-def test_affichage_telephone(browser):
-    ctx = browser.new_context(viewport={"width": 390, "height": 844})
-    pg = ctx.new_page()
-    errs = []
-    pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.route("https://fonts.*/**", lambda r: r.abort())
-    pg.goto(APP)
-    pg.wait_for_timeout(300)
+def test_affichage_telephone(ouvrir):
+    pg = ouvrir(390, 844)
     login(pg, "marie")
-    width = pg.evaluate("document.documentElement.scrollWidth")
-    assert width <= 390, f"la page déborde en largeur : {width}px"
-    assert errs == []
-    ctx.close()
+    assert pg.evaluate("document.documentElement.scrollWidth") <= 390
+    pg.click("[data-act=logout]")
+    login(pg, "fab@exemple.fr")
+    pg.evaluate("S.view='admin'; S.adminTab='acces'; render()")
+    pg.wait_for_selector("text=Marie")
+    assert pg.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+def test_reconnaissance_photo_masquee(page):
+    login(page, "julien")
+    page.evaluate("S.zoneId='LP1'; render()")
+    page.click("[data-act=start]")
+    page.wait_for_selector("[data-act=finish]")
+    assert page.locator("[data-act=recoStart]").count() == 0
+
+
+def test_aucune_donnee_fictive(page):
+    login(page, "marie")
+    assert page.evaluate("S.zones.length") == 33
+    assert page.evaluate("S.zones.every(z => z.status === 'free')")
+    assert page.evaluate("Object.keys(S.counts).length + S.lines.length") == 0
