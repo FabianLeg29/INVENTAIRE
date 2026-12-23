@@ -37,4 +37,4 @@ pytest -q
 
 ## Confidentialité
 
-Le dépôt contient des prix d’emballages et un export du stock frigo : **créer le dépôt GitHub en privé**.
+Le dépôt est **public**, c’est voulu : les données présentes (prix d’emballages, export du stock frigo) ne sont pas considérées comme sensibles. Ne jamais y mettre de mot de passe ni de clé secrète.

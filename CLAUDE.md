@@ -70,7 +70,7 @@ Principes à respecter :
 - **Reconnaissance par photo** : `fetch('https://api.anthropic.com/v1/messages')` **sans clé**. Cela ne fonctionne que dans l’aperçu Claude.
   En hébergement réel, passer par un petit serveur (proxy) qui détient la clé. **Ne jamais mettre de clé API dans `index.html` ni dans le dépôt.**
 - Le fichier contient les images des plans en base64 (~0,5 Mo) : éviter de réécrire le fichier entier, préférer des modifications ciblées.
-- Les données de démonstration contiennent des prix d’emballages : **garder le dépôt GitHub privé**.
+- **Le dépôt GitHub est public, c’est voulu** : le porteur du projet considère que les données déjà présentes (prix d’emballages, export du stock frigo…) ne sont pas sensibles. Ne jamais y mettre de mot de passe ni de clé secrète.
 
 ## Tester
 
