@@ -1,5 +1,5 @@
 """Réglages enregistrés : ils survivent au rechargement et arrivent sur les autres appareils."""
-from conftest import BASE, appel, attendre_envoi, documents, essai, login
+from conftest import BASE, appel, attendre_envoi, campagne, documents, essai, login
 
 PIXEL = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
@@ -95,7 +95,8 @@ def test_demande_article_par_un_compteur(page, ouvrir):
     login(page, "fab@exemple.fr")
     marie = ouvrir()
     login(marie, "marie")
-    marie.evaluate("S.campaigns.push({ id: 2, name: 'T', date: '2026-12-31', status: 'open' }); S.zoneId='B1A'; render()")
+    campagne(marie)
+    marie.evaluate("S.zoneId='B1A'; render()")
     marie.click("[data-act=start]")
     marie.click("[data-act=openAdd]")
     marie.click("[data-act=addCat][data-id=emb]")

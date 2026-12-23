@@ -1,5 +1,5 @@
 """Règles d'accès : on interroge la base directement, comme le ferait quelqu'un qui contourne l'application."""
-from conftest import BASE, appel, champs
+from conftest import BASE, appel, campagne, champs
 
 COMPTEUR = {"name": "X", "role": "compteur", "actif": True}
 
@@ -103,3 +103,32 @@ def test_producteur_ne_lit_que_ses_zones(comptes):
     assert lire("zones/PR9", jeton) == 403
     assert lire("zones", jeton) == 403
     assert lire("plans", jeton) == 403
+
+
+def test_une_zone_prise_n_appartient_qu_a_son_compteur(comptes):
+    u = {k: v[0] for k, v in comptes.items()}
+    j = {k: v[1] for k, v in comptes.items()}
+    z = "campagnes/77/zones/"
+    prise = lambda ident, nom, statut="busy": {"status": statut, "who": nom, "uid": u[ident]}
+    assert ecrire(z + "B1A", prise("marie", "Marie"), j["marie"]) == 403  # aucune campagne
+    campagne()
+    assert ecrire("campagnes/78", {"status": "open"}, j["marie"]) == 403
+    assert ecrire(z + "B1A", prise("marie", "Marie", "done"), j["marie"]) == 403
+    assert ecrire(z + "B1A", prise("marie", "Julien"), j["marie"]) == 403  # au nom d'un autre
+    assert ecrire(z + "LP1", prise("marie", "Marie"), j["marie"]) == 403  # zone non attribuée
+    assert ecrire(z + "B1A", prise("marie", "Marie"), j["marie"]) == 200
+    assert ecrire(z + "B1A", prise("julien", "Julien"), j["julien"]) == 403
+    assert ecrire(z + "B1A", prise("marie", "Marie", "free"), j["marie"]) == 403
+    assert ecrire(z + "B1A", prise("marie", "Marie", "done"), j["marie"]) == 200
+    assert ecrire(z + "B1A", prise("marie", "Marie"), j["marie"]) == 403  # terminée : plus de saisie
+    assert ecrire(z + "B1A", prise("resp@exemple.fr", "Resp"), j["resp@exemple.fr"]) == 200
+    assert ecrire(z + "PR1", prise("earl.exemple", "EARL Exemple"), j["earl.exemple"]) == 200
+    assert ecrire(z + "PR9", prise("earl.exemple", "EARL Exemple"), j["earl.exemple"]) == 403
+    assert lire(z + "PR1", j["earl.exemple"]) == 200
+    assert lire(z + "B1A", j["earl.exemple"]) == 403
+    assert lire(z + "B1A", j["parti"]) == 403
+    assert lire("campagnes/77/imports", j["marie"]) == 403
+    # Campagne clôturée : plus personne ne saisit.
+    assert ecrire("campagnes/77", {"status": "closed"}, j["fab@exemple.fr"]) == 200
+    assert ecrire(z + "PR1", prise("earl.exemple", "EARL Exemple", "done"), j["earl.exemple"]) == 403
+    assert ecrire(z + "B1K", prise("resp@exemple.fr", "Resp"), j["resp@exemple.fr"]) == 403

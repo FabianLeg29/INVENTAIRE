@@ -17,9 +17,9 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 ## État actuel
 
 - Application **un seul fichier** : `index.html` (HTML + CSS + JavaScript vanilla, sans build, sans framework).
-- **Passage en vraie application, par étapes validées une à une par le porteur** : 1. connexion réelle (faite), 2. réglages (faite), 3. comptages, 4. campagnes, 5. mise en ligne, 6. test pilote.
+- **Passage en vraie application, par étapes validées une à une par le porteur** : 1. connexion réelle (faite), 2. réglages (faite), 3. comptages (faite), 4. campagnes, 5. mise en ligne, 6. test pilote.
 - **Firebase** : projet `inventaire-leg`, formule gratuite Spark, Firestore à Paris (`europe-west9`). Hébergement prévu : GitHub Pages. Pas de Firebase Storage : photos en petit format dans Firestore. Aucun lien avec le projet du plan de stockage.
-- **Enregistré** : comptes, articles, prix, conditionnements, zones, plans, photos. **Pas encore enregistré** : campagnes et comptages (en mémoire, perdus au rechargement ; un bandeau le signale).
+- **Enregistré** : comptes, réglages, campagne ouverte, comptages, imports frigo. **Pas encore** : la clôture (`CLOTURE_ACTIVE = false`), dont l’archive figée doit être enregistrée à l’étape 4. L’archive du 30/09 est encore dans le code (`CAMP_DEPART`).
 - Demande du porteur : **aucun inventaire créé pendant les tests ne doit rester** au moment de la mise en service. Vider campagnes et comptages de test avant l’étape 5.
 - Dépendances chargées par CDN : `xlsx-js-style@1.2.0` (export Excel), `firebase@13.5.1` (fichiers `compat`, avec empreinte `integrity` à recalculer à chaque changement de version) et les polices Barlow (Google Fonts).
 
@@ -36,11 +36,20 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 
 - Les écrans modifient `S` directement ; `planSync()` (appelé par `render()` et par chaque saisie) envoie ensuite **seulement les champs modifiés**. Les changements des autres appareils arrivent par `recevoir()`. Ne pas écrire dans Firestore ailleurs, sauf `saveUser()` et `setPhoto()`.
 - Collections : `articles/{id}`, `conds/{id}`, `zones/{code}`, `plans/{id}`, `photos/{idArticle}` (`{ img }`, chargée à l’affichage par `photoDe()`), `prix/articles` (un seul document : `{ [idArticle]: { p: prix, v: valeur précédente } }`), `reglages/etat` (témoin de la première mise en route).
-- **Jamais de prix dans `articles`** : les règles le refusent. `status` et `who` des zones ne sont pas envoyés (ils iront avec les comptages).
+- **Jamais de prix dans `articles`** : les règles le refusent. `status`, `who` et `uid` des zones n’y vont pas : ils sont avec les comptages.
 - Firestore refuse les listes de listes : `zone.pts` est enregistré en texte JSON. Un document fait 1 Mo maximum (images de plan réduites à l’envoi).
 - Nouveaux identifiants : `newId()` (uniques entre appareils). `o` = ordre d’affichage.
 - Réaffichage venu d’un autre appareil : `renderDoux()`, qui attend la fin d’une saisie.
 - Les données de départ (`ETQ`, `EMBX`, `PLAN_IMG`…, prix compris) restent dans `index.html` pour la première mise en route. **À retirer à l’étape 5**, une fois la base remplie, sinon les prix restent lisibles dans la page.
+
+## Comptages enregistrés
+
+- `campagnes/{id}` = `{ name, date, status, openedBy, openedAt }` ; `campagnes/{id}/zones/{code}` = `{ status, who, uid, counts: { idArticle: q }, lines: { idLigne: {…} }, extra }` ; `campagnes/{id}/imports/{id}` (`zones` en texte JSON).
+- Une zone se réserve par `prendreZone()` (transaction, donc **réseau obligatoire**) ; ensuite `syncComptages()` envoie les différences. `isMine()` compare `uid`, pas le nom.
+- Hors ligne : la saisie continue, une copie de secours est gardée dans le navigateur (`garderBrouillon()`) et reprise au rechargement (`reprendreBrouillon()`) si la zone est toujours réservée à la personne.
+- Les règles vérifient que seul le compteur de la zone la modifie, et seulement si la campagne est ouverte. Administrateurs et responsables peuvent tout corriger.
+- Une zone déjà utilisée dans la campagne en cours ne peut être ni renommée ni supprimée.
+- « Supprimer cette campagne (essai) » efface la campagne ouverte et tous ses comptages.
 
 ## Organisation du code (`index.html`)
 
@@ -74,6 +83,7 @@ Principes à respecter :
   Coordonnées dans le repère du plan (`plan.box`, en points du PDF).
 - Plan : `{ id, name, img (data URL), box: [x,y,w,h], fit }`
 - Ligne matière première : `{ zoneId, artId, condId, pcb, colisEmbId, colis, kg, lot, user, ligne, calibre, trait, sorti, imp }`
+- Statut de zone : `status`, `who` (nom affiché), `uid` (compte qui la réserve).
 - Comptage emballage : `S.counts['ZONE|artId'] = quantité`
 - Campagne : `{ id, name, date, status: 'open'|'closed', snap? }` ; `snap` = instantané compact figé à la clôture (prix compris).
 - Import frigo : `{ id, campId, name, date, user, n, zones: [[zid, statutAvant, quiAvant]], skipped }`
@@ -103,7 +113,7 @@ pytest -q
 
 Il faut aussi Java 21 ou plus. Si Chromium est déjà installé ailleurs, donner son chemin : `CHROMIUM=/chemin/chromium pytest -q`.
 Les tests lancent un **faux Firebase local** (émulateur) avec des comptes de test : ils ne touchent jamais au vrai projet.
-Ils couvrent les écrans (`test_app.py`), les comptes (`test_comptes.py`), les réglages (`test_reglages.py`), les règles d’accès (`test_regles.py`) et **aucune erreur JavaScript**.
+Ils couvrent les écrans (`test_app.py`), les comptes (`test_comptes.py`), les réglages (`test_reglages.py`), les comptages (`test_comptages.py`), les règles d’accès (`test_regles.py`) et **aucune erreur JavaScript**.
 Après chaque modification, lancer les tests et ouvrir `index.html` dans un navigateur (ordinateur et largeur téléphone ~390 px).
 
 ## Documentation

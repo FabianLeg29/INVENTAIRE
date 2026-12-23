@@ -27,7 +27,7 @@ def test_comptage_zone_verrouillee(page):
     campagne(page)
     page.evaluate("S.zoneId='LP1'; S.zoneTab='emb'; render()")
     page.click("[data-act=start]")
-    page.wait_for_timeout(150)
+    page.wait_for_selector("[data-act=finish]")
     assert page.evaluate("zoneById('LP1').status") == "busy"
     assert page.evaluate("zoneById('LP1').who === S.user")
     page.click("[data-act=finish]")

@@ -190,9 +190,15 @@ def login(pg, user, mdp=MDP):
     pg.wait_for_function("S.reg === 'ok'")
 
 
-def campagne(pg):
-    """Ouvre une campagne en mémoire (les campagnes seront enregistrées à l'étape 4)."""
-    pg.evaluate("S.campaigns.push({ id: 2, name: 'Inventaire test', date: '2026-12-31', status: 'open', openedBy: 'Test' }); render()")
+CAMP = "77"
+
+
+def campagne(*pages):
+    """Ouvre une campagne dans la base et attend qu'elle arrive sur chaque page."""
+    code, r = appel(f"{BASE}/campagnes/{CAMP}", champs({"name": "Inventaire test", "date": "2026-12-31", "status": "open", "openedBy": "Test"}), method="PATCH")
+    assert code == 200, r
+    for pg in pages:
+        pg.wait_for_function(f"FB.campId === {CAMP} && S.cpt")
 
 
 def attendre_envoi(pg):

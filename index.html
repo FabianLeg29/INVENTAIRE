@@ -374,7 +374,7 @@ const myCheck = (z) => isCompteur() && (S.me.zones || []).includes(z.id);
 const openCamp = () => S.campaigns.find((c) => c.status === 'open');
 const canCount = (z) => { if (!openCamp()) return false; if (isProd()) return canSeeZone(z); if (!isCompteur()) return true; const mine = S.me.zones || []; return !mine.length || mine.includes(z.id); };
 const ROLES = { admin: 'Administrateur (accès complet)', responsable: 'Responsable (sans les prix)', compteur: 'Compteur La Légumière', producteur: 'Producteur' };
-const isMine = (z) => z.status === 'busy' && z.who === S.user;
+const isMine = (z) => z.status === 'busy' && !!S.me && z.uid === S.me.uid;
 const zoneArticles = (zid) => {
   if (isProd()) return S.articles.filter((a) => (S.me.arts || []).includes(a.id)).map((a) => ({ a, added: false }));
   const base = S.articles.filter((a) => a.zones.includes(zid)).map((a) => ({ a, added: false }));
@@ -577,7 +577,7 @@ function panelZone() {
   let foot = '';
   if (!openCamp()) banner += `<div class="banner busy">${I.lock}<span>Aucune campagne d’inventaire ouverte : la saisie est fermée.</span></div>`;
   else if (z.status === 'free' && !canCount(z)) banner += `<div class="banner busy">${I.lock}<span>Zone attribuée à <b>${esc(controllers(z.id).join(', ') || 'un autre compteur')}</b>. Vous pouvez la consulter mais pas la compter.</span></div>`;
-  if (z.status === 'free' && canCount(z)) foot = `<button class="btn primary block" data-act="start">Commencer le comptage de cette zone</button>`;
+  if (z.status === 'free' && canCount(z)) foot = `<button class="btn primary block" data-act="start" ${S.prise ? 'disabled' : ''}>${S.prise ? 'Réservation…' : 'Commencer le comptage de cette zone'}</button>`;
   else if (isMine(z)) foot = `${RECO_ACTIVE ? `<button class="btn reco block" data-act="recoStart">${I.scan}Reconnaître un article par photo</button>` : ''}${isProd() ? '' : '<button class="btn ghost block" data-act="openAdd">+ Ajouter un article trouvé ici</button>'}<button class="btn dark block" data-act="finish">Terminer la zone</button>`;
   else if (z.status === 'done' && isResp()) foot = `<button class="btn block" data-act="reopen">Rouvrir la zone</button>`;
   else if (z.status === 'busy' && isResp()) foot = `<button class="btn warn block" data-act="unlock">Débloquer (comptage abandonné)</button>`;
@@ -849,7 +849,7 @@ function viewAdmin() {
 }
 function viewZonesAdmin() {
   const socs = [...new Set(S.users.filter((u) => u.role === 'producteur' && u.societe).map((u) => u.societe))];
-  const used = (z) => S.lines.some((l) => l.zoneId === z.id) || Object.keys(S.counts).some((k) => k.startsWith(z.id + '|') && S.counts[k] > 0);
+  const used = (z) => zoneUtilisee(z.id);
   const plans = S.plans.map((p) => `<div class="line" style="background:var(--surface)">
     <div style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;max-height:160px">${planSVG(p, { faint: true })}</div>
     <label class="mini"><span>Nom du plan</span><input value="${esc(p.name)}" data-pname="${p.id}"></label>
@@ -870,7 +870,7 @@ function viewZonesAdmin() {
   <p class="small muted" style="margin-top:0">Image PNG ou JPG (photo ou export du plan). Une zone se dessine sur le plan avec un ou plusieurs rectangles, ou point par point pour suivre une forme irrégulière.</p>
   <div class="cards">${plans || '<div class="empty">Aucun plan.</div>'}</div>
   <div class="section-title" style="margin-top:22px"><h2>Zones (${S.zones.length})</h2><button class="btn primary" data-act="zAdd">+ Nouvelle zone</button></div>
-  <p class="small muted" style="margin-top:0">Une zone avec du stock saisi ne peut pas être supprimée. Changer le code met à jour articles, comptages et accès.</p>
+  <p class="small muted" style="margin-top:0">Une zone avec du stock saisi ne peut pas être supprimée. Son code ne peut pas changer non plus avant la clôture.</p>
   <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${zones}</div>`;
 }
 function placeOverlay() {
@@ -947,9 +947,11 @@ function bindPlace() {
 }
 function closeCur() { const cur = S.placeCur || []; if (cur.length >= 3) (S.placeShapes = S.placeShapes || []).push(cur.slice()); S.placeCur = []; }
 const placeRedraw = () => { if (bindPlace.draw && document.getElementById('placeLayer')) bindPlace.draw(); else render(); };
+const zoneUtilisee = (zid) => zoneById(zid).status !== 'free' || S.lines.some((l) => l.zoneId === zid) || Object.keys(S.counts).some((k) => k.startsWith(zid + '|') && S.counts[k] > 0);
 function renameZone(oldId, newId) {
   newId = newId.trim().toUpperCase().replace(/\s+/g, '');
   if (!newId || newId === oldId) return false;
+  if (zoneUtilisee(oldId)) { toast('Zone déjà utilisée dans la campagne en cours : changez son code après la clôture.'); return false; }
   if (zoneById(newId)) { toast('Le code ' + newId + ' existe déjà.'); return false; }
   if (!codeZoneOk(newId)) { toast('Code de zone : 10 caractères maximum, lettres sans accent et chiffres.'); return false; }
   zoneById(oldId).id = newId;
@@ -1004,6 +1006,7 @@ function storageReport() {
   const arch = S.campaigns.filter((c) => c.snap).reduce((t, c) => t + bytes(c.snap), 0);
   return { photos, plans, ref, cur, arch, db: ref + cur + arch + photos + plans };
 }
+const CLOTURE_ACTIVE = false; // étape 4 : l'archive figée n'est pas encore enregistrée
 function viewCampaigns() {
   const oc = openCamp();
   const closed = S.campaigns.filter((c) => c.status === 'closed').sort((a, b) => b.date.localeCompare(a.date));
@@ -1017,7 +1020,9 @@ function viewCampaigns() {
       ${(S.imports || []).length ? `<div class="small"><b>Import frigo</b> : ${(S.imports || []).map((h) => `${esc(h.name)} (${h.n} lignes, ${esc(h.date)}${(h.zones || []).length ? ', cellules validées ' + esc(h.zones.map((v) => v[0]).join(', ')) : ''})`).join(' ; ')}</div>` : `<div class="small muted">Import frigo : aucun fichier importé dans cette campagne.${isResp() ? ' <button class="link" data-act="goImport">Importer le stock frigo</button>' : ''}</div>`}
       ${isAdmin() ? (S.confirmClose ? `<div class="banner busy"><span>${S.zones.length - done ? `<b>${S.zones.length - done} zone(s) non terminée(s)</b> : elles seront clôturées en l’état. ` : ''}La clôture fige les quantités et les prix au ${frDate(oc.date)}. Plus aucune saisie ne sera possible.</span></div>
         <div class="row"><button class="btn" data-act="campCloseNo">Annuler</button><button class="btn dark" data-act="campCloseYes">Confirmer la clôture</button></div>`
-        : `<button class="btn dark" data-act="campClose">Clôturer la campagne</button>`) : '<div class="small muted">Seule l’administration peut clôturer la campagne.</div>'}
+        : S.confirmDel ? `<div class="banner busy"><span><b>Tous les comptages de « ${esc(oc.name)} » seront effacés définitivement</b>, pour tout le monde. À réserver aux inventaires d’essai.</span></div>
+        <div class="row"><button class="btn" data-act="campDelNo">Annuler</button><button class="btn warn" data-act="campDelYes">Oui, tout effacer</button></div>`
+        : `<div class="row">${CLOTURE_ACTIVE ? '<button class="btn dark" data-act="campClose">Clôturer la campagne</button>' : '<span class="small muted" style="flex:1">La clôture arrivera à la prochaine étape.</span>'}<button class="btn" data-act="campDel">Supprimer cette campagne (essai)</button></div>`) : '<div class="small muted">Seule l’administration peut clôturer la campagne.</div>'}
     </div>`
     : `<div class="empty" style="text-align:left">Aucune campagne ouverte : les compteurs et producteurs ne peuvent rien saisir.</div>
       ${isAdmin() ? `<div class="line" style="background:var(--surface)"><div class="item-name">Ouvrir une nouvelle campagne</div>
@@ -1110,7 +1115,7 @@ function onProfil(user, d) {
   if (!avant) { S.view = 'plan'; S.zoneId = null; }
   if (!avant || avant.role !== u.role) listenUsers();
   if (isProd()) S.users = [u];
-  if (!avant || avant.role !== u.role) listenReglages(); else if (isProd() && S.reg === 'ok') listenMesZones();
+  if (!avant || avant.role !== u.role) listenReglages(); else if (isProd() && S.reg === 'ok') { listenMesZones(); listenMesComptages(); }
   if (avant) renderDoux(); else render();
 }
 function listenUsers() {
@@ -1221,8 +1226,8 @@ const COLS = {
   },
   zones: {
     // status et who (qui compte quoi) ne sont pas des réglages : ils seront enregistrés avec les comptages.
-    cle: String, ecrit: isResp, neuf: (id) => ({ id, status: 'free', who: '' }),
-    out: ({ id, status, who, pts, ...r }) => sansVide(Object.assign(r, pts ? { pts: JSON.stringify(pts) } : {})),
+    cle: String, ecrit: isResp, neuf: (id) => ({ id, status: 'free', who: '', uid: '' }),
+    out: ({ id, status, who, uid, pts, ...r }) => sansVide(Object.assign(r, pts ? { pts: JSON.stringify(pts) } : {})),
     put: (z, k, v) => {
       if (k === 'pts') { if (v) z.pts = JSON.parse(v).map((f) => f.map((q) => q.map(nombre))); else delete z.pts; }
       else z[k] = 'xywh'.includes(k) || k === 'page' ? nombre(v) : v;
@@ -1238,14 +1243,194 @@ const prixVu = (id) => { const v = FB.prixVu[id]; return v ? Object.assign({ pri
 const prixDe = (a) => sansVide({ p: a.prix || undefined, v: a.prev && a.prev.val !== undefined ? a.prev.val : undefined });
 function viderDonnees() {
   nomsCols.forEach((c) => { S[c] = []; });
-  S.counts = {}; S.lines = []; S.extra = {}; S.imports = [];
+  viderComptages(); S.campaigns = CAMP_DEPART.slice();
   FB.vu = Object.fromEntries(nomsCols.map((c) => [c, new Map()])); FB.prixVu = {};
   FB.photosDemandees = new Set(); clearTimeout(FB.tSync); FB.tSync = null; S.reg = 'load';
 }
+/* ---------- Comptages enregistrés (Firebase) ---------- */
+// Un document par zone : campagnes/{id}/zones/{code} = { status, who, uid, counts: { idArticle: quantité }, lines: { idLigne: {…} }, extra: […] }.
+// Même principe que les réglages : S reste modifié directement par les écrans, syncComptages() n'envoie que les différences.
+// « À plat », un document devient { status, who, uid, extra, 'counts.12': 3, 'lines.99': {…} } pour comparer champ par champ.
+const BROUILLON = 'inventaire-brouillon';
+const CAMP_DEPART = S.campaigns.slice(); // archive du 30/09 (reprise du fichier étiquettes)
+const idCle = (k) => Number(k.slice(k.indexOf('.') + 1));
+const chiffres = (v) => String(v ?? '').replace(/[^\d.,-]/g, '');
+function viderComptages() {
+  S.counts = {}; S.lines = []; S.extra = {}; S.imports = [];
+  S.zones.forEach((z) => { z.status = 'free'; z.who = ''; z.uid = ''; });
+  FB.vuC = new Map(); FB.campId = null; S.cpt = false;
+}
+function stopComptages() { (FB.stopsC || []).forEach((f) => f()); FB.stopsC = []; Object.values(FB.stopsCZ || {}).forEach((f) => f()); FB.stopsCZ = {}; }
+const refZoneC = (zid, camp = FB.campId) => FB.db.collection('campagnes').doc(String(camp)).collection('zones').doc(zid);
+function listenCampagnes(pret) {
+  FB.stops.push(FB.db.collection('campagnes').onSnapshot({ includeMetadataChanges: true }, (q) => {
+    const avant = JSON.stringify(S.campaigns.map((c) => [c.id, c.name, c.status]));
+    S.campaigns = CAMP_DEPART.concat(q.docs.map((d) => Object.assign({}, d.data(), { id: Number(d.id) })));
+    const oc = openCamp(), id = oc ? oc.id : null;
+    if (id !== FB.campId) { stopComptages(); viderComptages(); FB.campId = id; if (id) listenComptages(id, pret); }
+    if (!q.metadata.fromCache && !id) { S.cpt = true; pret('comptages'); }
+    if (S.reg === 'ok' && avant !== JSON.stringify(S.campaigns.map((c) => [c.id, c.name, c.status]))) renderDoux();
+  }, erreurLecture));
+}
+function listenComptages(id, pret) {
+  const fini = () => { if (S.cpt) return; S.cpt = true; reprendreBrouillon(); pret('comptages'); };
+  if (isProd()) { listenMesComptages(fini); return; }
+  FB.stopsC.push(FB.db.collection('campagnes').doc(String(id)).collection('zones').onSnapshot({ includeMetadataChanges: true }, (q) => {
+    const change = q.docChanges().map((x) => recevoirZone(x.doc.id, x.type === 'removed' ? null : x.doc.data())).some(Boolean);
+    if (!q.metadata.fromCache) fini();
+    if (change && S.reg === 'ok') renderDoux();
+  }, erreurLecture));
+  if (isResp()) FB.stopsC.push(FB.db.collection('campagnes').doc(String(id)).collection('imports').onSnapshot((q) => {
+    S.imports = q.docs.map((d) => Object.assign({}, d.data(), { id: Number(d.id), zones: JSON.parse(d.data().zones || '[]') })).sort((a, b) => b.id - a.id);
+    if (S.reg === 'ok') renderDoux();
+  }, erreurLecture));
+}
+// Un producteur ne lit que les comptages de ses zones, une par une.
+function listenMesComptages(fini) {
+  if (!FB.campId) return;
+  const attend = new Set(S.me.zones);
+  if (!attend.size && fini) fini();
+  Object.keys(FB.stopsCZ).forEach((z) => { if (!S.me.zones.includes(z)) { FB.stopsCZ[z](); delete FB.stopsCZ[z]; recevoirZone(z, null); } });
+  S.me.zones.filter((z) => !FB.stopsCZ[z]).forEach((z) => {
+    FB.stopsCZ[z] = refZoneC(z).onSnapshot({ includeMetadataChanges: true }, (d) => {
+      const change = recevoirZone(z, d.exists ? d.data() : null);
+      if (!d.metadata.fromCache && attend.delete(z) && !attend.size && fini) fini();
+      if (change && S.reg === 'ok') renderDoux();
+    }, erreurLecture);
+  });
+}
+function aplatirDoc(d) {
+  const f = { status: d.status || 'free', who: d.who || '', uid: d.uid || '' };
+  if (d.extra && d.extra.length) f.extra = d.extra;
+  Object.entries(d.counts || {}).forEach(([k, v]) => { f['counts.' + k] = v; });
+  Object.entries(d.lines || {}).forEach(([k, v]) => { f['lines.' + k] = v; });
+  return f;
+}
+function aplatirTout() {
+  const r = new Map(S.zones.map((z) => [z.id, { status: z.status, who: z.who || '', uid: z.uid || '' }]));
+  Object.entries(S.extra).forEach(([z, v]) => { if (r.has(z) && v.length) r.get(z).extra = v.slice(); });
+  Object.entries(S.counts).forEach(([k, v]) => { const i = k.lastIndexOf('|'), f = r.get(k.slice(0, i)); if (f) f['counts.' + k.slice(i + 1)] = v; });
+  S.lines.forEach((l) => { const f = r.get(l.zoneId); if (f) { const { id, zoneId, ...o } = l; f['lines.' + id] = sansVide(o); } });
+  return r;
+}
+function poser(zid, k, v) {
+  const z = zoneById(zid); if (!z) return;
+  if (k === 'status') z.status = v === 'busy' || v === 'done' ? v : 'free';
+  else if (k === 'who' || k === 'uid') z[k] = String(v || '');
+  else if (k === 'extra') { if (v) S.extra[zid] = v.map(Number); else delete S.extra[zid]; }
+  else if (k.startsWith('counts.')) {
+    const id = idCle(k);
+    if (v === undefined) delete S.counts[zid + '|' + id]; else if (artById(id)) S.counts[zid + '|' + id] = Math.max(0, nombre(v));
+  } else {
+    const id = idCle(k), i = S.lines.findIndex((l) => l.id === id);
+    if (v === undefined) { if (i >= 0) S.lines.splice(i, 1); return; }
+    if (!artById(Number(v.artId))) return; // l'article n'est pas encore arrivé : voir replacer()
+    const l = Object.assign({}, v, { id, zoneId: zid, artId: Number(v.artId), condId: nombre(v.condId), colisEmbId: nombre(v.colisEmbId), colis: chiffres(v.colis), kg: chiffres(v.kg) });
+    if (i >= 0) Object.assign(S.lines[i], l);
+    else { let j = S.lines.length; while (j > 0 && S.lines[j - 1].id > id) j--; S.lines.splice(j, 0, l); }
+  }
+}
+function recevoirZone(zid, doc) {
+  const avant = FB.vuC.get(zid), loin = doc ? aplatirDoc(doc) : { status: 'free', who: '', uid: '' }, ici = aplatirTout().get(zid) || {};
+  let change = false;
+  new Set([...Object.keys(ici), ...Object.keys(loin), ...Object.keys(avant || {})]).forEach((k) => {
+    const modifieIci = avant && !pareil(ici[k], avant[k]) && !inconnu(k, avant[k]);
+    if (!modifieIci && !pareil(ici[k], loin[k])) { poser(zid, k, loin[k]); change = true; }
+  });
+  if (doc) FB.vuC.set(zid, loin); else FB.vuC.delete(zid);
+  return change;
+}
+// Vrai pour un comptage dont l'article n'est pas (ou plus) connu ici : on n'y touche pas dans la base.
+const inconnu = (k, v) => (k.startsWith('counts.') && !artById(idCle(k))) || (k.startsWith('lines.') && !!v && !artById(Number(v.artId)));
+// Un article ou une zone vient d'arriver après son comptage : on remet le comptage à l'écran.
+function replacer(c, id) {
+  FB.vuC.forEach((f, zid) => {
+    if (c === 'zones' && zid !== id) return;
+    Object.entries(f).forEach(([k, v]) => { if (c === 'zones' || (k.startsWith('counts.') && idCle(k) === id) || (k.startsWith('lines.') && Number(v.artId) === id)) poser(zid, k, v); });
+  });
+}
+function syncComptages() {
+  if (!S.cpt || !FB.campId || S.reg !== 'ok') return Promise.resolve();
+  const suppr = firebase.firestore.FieldValue.delete(), envois = [];
+  aplatirTout().forEach((ici, zid) => {
+    const avant = FB.vuC.get(zid), base = avant || { status: 'free', who: '', uid: '' };
+    if (!isResp() && base.uid !== S.me.uid) return;
+    const p = {}, mettre = (k, v) => { const i = k.indexOf('.'); if (i < 0) p[k] = v; else (p[k.slice(0, i)] = p[k.slice(0, i)] || {})[k.slice(i + 1)] = v; };
+    Object.keys(ici).forEach((k) => { if (!pareil(ici[k], base[k])) mettre(k, ici[k]); });
+    Object.keys(base).forEach((k) => { if (!(k in ici)) { if (inconnu(k, base[k])) ici[k] = base[k]; else mettre(k, suppr); } });
+    if (!Object.keys(p).length) return;
+    if (!avant) Object.assign(p, { status: ici.status, who: ici.who, uid: ici.uid });
+    FB.vuC.set(zid, ici);
+    envois.push((b) => b.set(refZoneC(zid), p, { merge: true }));
+  });
+  if (!envois.length) return Promise.resolve();
+  // Une zone par envoi : si l'une est refusée, les autres passent.
+  const tout = Promise.all(envois.map((f) => { const b = FB.db.batch(); f(b); return suivre(b.commit()); }));
+  garderBrouillon();
+  return tout.finally(() => { if (!FB.enCours) oublierBrouillon(); });
+}
+// Copie de secours sur l'appareil tant que l'envoi n'est pas confirmé (réseau coupé dans un frigo, page fermée…).
+function garderBrouillon() {
+  const f = aplatirTout(), zones = {};
+  FB.vuC.forEach((v, zid) => { if (v.uid === S.me.uid && f.has(zid)) zones[zid] = f.get(zid); });
+  try { localStorage.setItem(BROUILLON, JSON.stringify({ uid: S.me.uid, camp: FB.campId, zones })); } catch (e) { /* mémoire du navigateur indisponible */ }
+}
+function oublierBrouillon() { try { localStorage.removeItem(BROUILLON); } catch (e) { /* rien à faire */ } }
+function reprendreBrouillon() {
+  let b = null; try { b = JSON.parse(localStorage.getItem(BROUILLON)); } catch (e) { /* illisible */ }
+  if (!b || b.uid !== S.me.uid) return; // brouillon d'une autre personne : on le lui laisse
+  oublierBrouillon(); if (b.camp !== FB.campId) return;
+  let repris = false, perdu = false;
+  Object.entries(b.zones || {}).forEach(([zid, f]) => {
+    const vu = FB.vuC.get(zid); if (!vu) return;
+    const cles = new Set([...Object.keys(f), ...Object.keys(vu)]);
+    const diff = [...cles].filter((k) => k !== 'who' && k !== 'uid' && !pareil(f[k], vu[k]) && !(f[k] === undefined && vu[k] && vu[k].imp));
+    if (!diff.length) return;
+    if (vu.uid !== S.me.uid || vu.status !== 'busy') { perdu = true; return; }
+    diff.forEach((k) => poser(zid, k, f[k])); repris = true;
+  });
+  if (repris) toast('Saisies non envoyées retrouvées sur cet appareil : elles sont enregistrées.');
+  else if (perdu) toast('Des saisies faites hors connexion n’ont pas pu être reprises : la zone a été débloquée ou terminée entre-temps.');
+}
+async function prendreZone(zid) {
+  if (S.prise) return;
+  if (!navigator.onLine) { toast('Pas de connexion internet : impossible de réserver la zone. Réservez-la avant d’entrer dans le frigo.'); return; }
+  S.prise = true; render();
+  try {
+    await FB.db.runTransaction(async (t) => {
+      const d = await t.get(refZoneC(zid)), v = d.exists ? d.data() : { status: 'free' };
+      if (v.status !== 'free') throw new Error('prise:' + (v.who || 'quelqu’un d’autre'));
+      t.set(refZoneC(zid), { status: 'busy', who: S.me.name, uid: S.me.uid }, { merge: true });
+    });
+  } catch (e) {
+    const m = String(e && e.message);
+    toast(m.startsWith('prise:') ? 'Cette zone vient d’être prise par ' + m.slice(6) + '.' : fbErreur(e));
+  }
+  S.prise = false; render();
+}
+async function ouvrirCampagne(name, date) {
+  const id = newId();
+  try { await suivre(FB.db.collection('campagnes').doc(String(id)).set({ name, date, status: 'open', openedBy: S.me.name, openedAt: new Date().toLocaleDateString('fr-FR') })); }
+  catch (e) { return; }
+  toast(name + ' ouverte : toutes les zones sont à compter.');
+}
+// Efface une campagne ouverte et tous ses comptages (inventaire d'essai).
+async function supprimerCampagne(id) {
+  const ref = FB.db.collection('campagnes').doc(String(id));
+  try {
+    await syncNow();
+    const docs = (await Promise.all(['zones', 'imports'].map((c) => ref.collection(c).get()))).flatMap((q) => q.docs);
+    const b = FB.db.batch(); docs.forEach((d) => b.delete(d.ref)); b.delete(ref); await suivre(b.commit());
+    toast('Campagne supprimée, avec tous ses comptages.');
+  } catch (e) { toast(fbErreur(e)); }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && FB.tSync) syncNow().catch(() => {}); });
+['online', 'offline'].forEach((n) => window.addEventListener(n, () => voirSync()));
+
 const DEPART = JSON.parse(JSON.stringify(Object.fromEntries(nomsCols.map((c) => [c, S[c]])))); // réglages du prototype, pour la première mise en route
 viderDonnees();
 
-function stopReglages() { (FB.stops || []).forEach((f) => f()); FB.stops = []; Object.values(FB.stopsZ || {}).forEach((f) => f()); FB.stopsZ = {}; }
+function stopReglages() { stopComptages(); (FB.stops || []).forEach((f) => f()); FB.stops = []; Object.values(FB.stopsZ || {}).forEach((f) => f()); FB.stopsZ = {}; }
 function listenReglages() {
   stopReglages(); viderDonnees();
   let lance = false;
@@ -1270,6 +1455,7 @@ function listenCols() {
     if (ch.length) S[c].sort((a, b) => nombre(a.o) - nombre(b.o));
     if (ch.length || (!q.metadata.fromCache && attend.has(c))) { if (!q.metadata.fromCache) pret(c); else if (S.reg === 'ok') renderDoux(); }
   }, erreurLecture)));
+  attend.add('comptages'); listenCampagnes(pret);
   if (isProd()) { listenMesZones(); pret('mesZones'); }
 }
 // Un producteur ne lit que ses propres zones, une par une.
@@ -1288,7 +1474,7 @@ function recevoir(c, cle, loin) {
     if (c === 'articles') { S.lines = S.lines.filter((l) => l.artId !== id); Object.keys(S.counts).forEach((k) => { if (k.endsWith('|' + id)) delete S.counts[k]; }); Object.keys(S.extra).forEach((z) => { S.extra[z] = S.extra[z].filter((x) => x !== id); }); }
     return;
   }
-  let it = S[c].find((x) => x.id === id);
+  let it = S[c].find((x) => x.id === id); const nouveau = !it;
   if (!it && avant) { vu.set(id, loin); return; } // supprimé ici, pas encore envoyé
   if (!it) { it = C.neuf(id); S[c].push(it); }
   const ici = C.out(it), enCours = [];
@@ -1299,6 +1485,7 @@ function recevoir(c, cle, loin) {
   // Référence = ce qui vient d'être lu (après nettoyage), sauf pour les champs modifiés ici et pas encore envoyés.
   const ref = C.out(it); enCours.forEach((k) => { if (k in loin) ref[k] = loin[k]; else delete ref[k]; });
   vu.set(id, ref);
+  if (nouveau && (c === 'articles' || c === 'zones')) replacer(c, id);
 }
 function recevoirPrix(loin) {
   const avant = FB.prixVu; FB.prixVu = loin;
@@ -1338,6 +1525,7 @@ function syncNow() {
   }
   const lots = [];
   for (let i = 0; i < ops.length; i += 400) { const b = FB.db.batch(); ops.slice(i, i + 400).forEach((f) => f(b)); lots.push(suivre(b.commit())); }
+  lots.push(syncComptages());
   return Promise.all(lots);
 }
 // Compte les envois en cours, pour prévenir si on ferme la page trop tôt.
@@ -1345,7 +1533,8 @@ function suivre(p) {
   FB.enCours = (FB.enCours || 0) + 1; voirSync();
   return p.catch((e) => { console.error(e); toast('Non enregistré. ' + fbErreur(e)); throw e; }).finally(() => { FB.enCours--; voirSync(); });
 }
-function voirSync() { const el = document.getElementById('sync'); if (el) el.textContent = FB.enCours ? ' · enregistrement…' : ''; }
+function voirSync() { const el = document.getElementById('sync'); if (el) el.textContent = etatSync(); }
+const etatSync = () => !navigator.onLine ? (FB.enCours ? ' · hors ligne, envoi dès le retour du réseau' : ' · hors ligne') : FB.enCours ? ' · enregistrement…' : '';
 window.addEventListener('beforeunload', (e) => { if (FB.tSync) syncNow().catch(() => {}); if (FB.enCours) { e.preventDefault(); e.returnValue = ''; } });
 
 // Photos : un document par photo, chargé seulement quand elle s'affiche. photoV change à chaque nouvelle photo.
@@ -1569,9 +1758,10 @@ function impGo() {
   if (I2.validZones !== false) touched.forEach((zid) => {
     const z = zoneById(zid); if (!z) return;
     if (z.status === 'busy') { skipped.push(zid); return; }
-    validated.push([zid, z.status, z.who || '']); z.status = 'done'; z.who = 'Import frigo';
+    validated.push([zid, z.status, z.who || '']); z.status = 'done'; z.who = 'Import frigo'; z.uid = '';
   });
   (S.imports = S.imports || []).unshift({ id, campId: oc.id, name: I2.name, date: new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }), user: S.user, n, zones: validated, skipped });
+  { const { id: _i, ...h } = S.imports[0]; suivre(FB.db.collection('campagnes').doc(String(oc.id)).collection('imports').doc(String(id)).set(Object.assign(sansVide(h), { zones: JSON.stringify(h.zones) }))).catch(() => {}); }
   S.imp = null;
   toast(n + ' lignes importées dans ' + oc.name + (validated.length ? ' · ' + validated.length + ' cellule(s) validée(s)' : '') + (skipped.length ? ' · ' + skipped.join(', ') + ' en cours de comptage, non validée(s)' : '') + '.');
 }
@@ -1642,10 +1832,10 @@ function render() {
   const keepId = active && active.id;
   const panelScroll = $('.panel-body') ? $('.panel-body').scrollTop : 0;
   $('#app').innerHTML = `<div class="app">
-    <header class="top"><h1>Inventaire<small>${openCamp() ? esc(openCamp().name) + ' · en cours' : 'Aucune campagne ouverte'}<span id="sync" role="status">${FB.enCours ? ' · enregistrement…' : ''}</span></small></h1>
+    <header class="top"><h1>Inventaire<small>${openCamp() ? esc(openCamp().name) + ' · en cours' : 'Aucune campagne ouverte'}<span id="sync" role="status">${etatSync()}</span></small></h1>
       <div class="who"><span><b>${esc(S.me.name)}</b><br><span class="small">${ROLES[S.me.role]}</span></span><button class="btn" style="min-height:44px" data-act="logout">Déconnexion</button></div>
     </header>
-    <main><div class="banner busy" style="margin-bottom:14px"><span><b>Application en construction.</b> Les comptes et les réglages sont enregistrés. Les campagnes et les comptages ne le sont pas encore : ils seront perdus au prochain rechargement.</span></div>${body}</main>
+    <main><div class="banner busy" style="margin-bottom:14px"><span><b>Application en construction.</b> Tout est enregistré, sauf la clôture des campagnes qui n’est pas encore disponible. N’y faites que des essais.</span></div>${body}</main>
   </div>
   <nav class="nav" aria-label="Navigation"><div class="nav-in" style="grid-template-columns:repeat(${navs.length},minmax(0,1fr))">${navs.map(([k, l, ic]) => `<button data-act="nav" data-id="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${ic}${l}${k === 'valid' && pend ? `<span class="pill">${pend}</span>` : ''}${k === 'articles' && isAdmin() && S.articles.some((a) => a.pending) ? `<span class="pill">${S.articles.filter((a) => a.pending).length}</span>` : ''}</button>`).join('')}</div></nav>
   ${S.zoneId ? panelZone() : ''}
@@ -1803,12 +1993,11 @@ const actions = {
   start: () => {
     const z = zoneById(S.zoneId);
     if (!canCount(z)) { toast('Cette zone ne vous est pas attribuée.'); return; }
-    if (z.status !== 'free') { toast('Cette zone vient d’être prise.'); return; }
-    z.status = 'busy'; z.who = S.user; render();
+    prendreZone(z.id);
   },
-  finish: () => { const z = zoneById(S.zoneId); z.status = 'done'; z.who = S.user; S.zoneId = null; toast('Zone ' + z.id + ' comptée.'); },
-  reopen: () => { const z = zoneById(S.zoneId); z.status = 'busy'; z.who = S.user; toast('Zone rouverte.'); },
-  unlock: () => { const z = zoneById(S.zoneId); z.status = 'free'; z.who = ''; toast('Zone débloquée.'); },
+  finish: () => { const z = zoneById(S.zoneId); z.status = 'done'; z.who = S.user; z.uid = S.me.uid; S.zoneId = null; toast('Zone ' + z.id + ' comptée.'); },
+  reopen: () => { const z = zoneById(S.zoneId); z.status = 'busy'; z.who = S.user; z.uid = S.me.uid; toast('Zone rouverte.'); },
+  unlock: () => { const z = zoneById(S.zoneId); z.status = 'free'; z.who = ''; z.uid = ''; toast('Zone débloquée.'); },
   inc: (el) => { S.counts[el.dataset.key] = (S.counts[el.dataset.key] || 0) + 1; render(); },
   dec: (el) => { S.counts[el.dataset.key] = Math.max(0, (S.counts[el.dataset.key] || 0) - 1); render(); },
   addLine: (el) => { const a = artById(Number(el.dataset.id)); newLine(a); render(); },
@@ -1829,13 +2018,13 @@ const actions = {
   },
   bulkZone: () => { if (!isAdmin()) return; const z = $('#bulkZone').value; let n = 0; (S._bulkIds || []).forEach((id) => { const a = artById(id); if (a && !a.zones.includes(z)) { a.zones.push(z); n++; } }); toast(n + ' article(s) ajouté(s) à la zone ' + z + '.'); },
   rqOk: (el) => { const a = artById(Number(el.dataset.id)); if (!isAdmin()) return; a.pending = false; a.todo = false; if (a.ref === 'DEMANDE') a.ref = 'À DÉFINIR'; if (a.req && a.req.zone && !a.zones.includes(a.req.zone)) a.zones.push(a.req.zone); delete a.req; toast(a.name + ' intégré définitivement.'); },
-  rqRefuse: (el) => { if (!isAdmin()) return; const id = Number(el.dataset.id); const a = artById(id); S.articles = S.articles.filter((x) => x.id !== id); S.lines = S.lines.filter((l) => l.artId !== id); Object.keys(S.counts).forEach((k) => { if (k.endsWith('|' + id)) delete S.counts[k]; }); Object.keys(S.extra).forEach((z) => { S.extra[z] = S.extra[z].filter((x) => x !== id); }); toast('Demande refusée : ' + a.name + ' et son comptage sont retirés.'); },
+  rqRefuse: (el) => { if (!isAdmin()) return; const id = Number(el.dataset.id); const a = artById(id); S.lines = S.lines.filter((l) => l.artId !== id); Object.keys(S.counts).forEach((k) => { if (k.endsWith('|' + id)) delete S.counts[k]; }); Object.keys(S.extra).forEach((z) => { S.extra[z] = S.extra[z].filter((x) => x !== id); }); syncComptages().catch(() => {}); S.articles = S.articles.filter((x) => x.id !== id); toast('Demande refusée : ' + a.name + ' et son comptage sont retirés.'); },
   rqMerge: (el) => { if (!isAdmin()) return; const id = Number(el.dataset.id); const sel = document.querySelector(`[data-rqmerge="${id}"]`); const to = Number(sel && sel.value); if (!to) { toast('Choisissez l’article existant.'); return; } const a = artById(id), b = artById(to);
     S.lines.forEach((l) => { if (l.artId === id) l.artId = to; });
     Object.keys(S.counts).forEach((k) => { if (k.endsWith('|' + id)) { const z = k.slice(0, k.length - String(id).length - 1); S.counts[z + '|' + to] = (S.counts[z + '|' + to] || 0) + S.counts[k]; delete S.counts[k]; if (!b.zones.includes(z)) (S.extra[z] = S.extra[z] || []).push(to); } });
     S.lines.forEach((l) => { if (l.artId === to && !b.zones.includes(l.zoneId)) (S.extra[l.zoneId] = S.extra[l.zoneId] || []).includes(to) || S.extra[l.zoneId].push(to); });
     Object.keys(S.extra).forEach((z) => { S.extra[z] = S.extra[z].filter((x) => x !== id); });
-    S.articles = S.articles.filter((x) => x.id !== id); toast('Comptage rattaché à ' + b.name + '.'); },
+    syncComptages().catch(() => {}); S.articles = S.articles.filter((x) => x.id !== id); toast('Comptage rattaché à ' + b.name + '.'); },
   toggleZone: (el) => {
     if (!isAdmin()) return;
     const a = artById(Number(el.dataset.art)); const z = el.dataset.id;
@@ -1898,10 +2087,13 @@ const actions = {
     const b = shapesBox(sh); Object.assign(z, { x: Math.round(b.x), y: Math.round(b.y), w: Math.max(1, Math.round(b.w)), h: Math.max(1, Math.round(b.h)) });
     if (sh.length === 1 && isRectShape(sh[0])) delete z.pts; else z.pts = sh;
     S.placing = null; S.placeShapes = null; S.placeCur = null; toast('Zone ' + z.id + ' placée.'); },
+  campDel: () => { S.confirmDel = true; render(); },
+  campDelNo: () => { S.confirmDel = false; render(); },
+  campDelYes: () => { const c = openCamp(); S.confirmDel = false; S.zoneId = null; if (c && isAdmin()) supprimerCampagne(c.id); render(); },
   campClose: () => { S.confirmClose = true; render(); },
   campCloseNo: () => { S.confirmClose = false; render(); },
   campCloseYes: () => {
-    if (!isAdmin()) return; const c = openCamp(); if (!c) return;
+    if (!isAdmin() || !CLOTURE_ACTIVE) return; const c = openCamp(); if (!c) return;
     c.snap = snapshot(); c.status = 'closed'; c.closedBy = S.me.name; c.closedAt = new Date().toLocaleDateString('fr-FR');
     S.confirmClose = false; S.zoneId = null; toast(c.name + ' clôturée et archivée.');
   },
@@ -1909,10 +2101,7 @@ const actions = {
     if (!isAdmin() || openCamp()) return;
     const date = $('#nc-date').value, name = $('#nc-name').value.trim() || 'Inventaire au ' + frDate(date);
     if (!date) { toast('Indiquez la date d’inventaire.'); return; }
-    S.counts = {}; S.lines = []; S.extra = {}; S.imports = []; S.zones.forEach((z) => { z.status = 'free'; z.who = ''; });
-    const id = Math.max(0, ...S.campaigns.map((c) => c.id)) + 1;
-    S.campaigns.push({ id, name, date, status: 'open', openedBy: S.me.name, openedAt: new Date().toLocaleDateString('fr-FR') });
-    toast(name + ' ouverte : toutes les zones sont à compter.');
+    ouvrirCampagne(name, date);
   },
   goImport: () => { S.view = 'admin'; S.adminTab = 'import'; render(); window.scrollTo(0, 0); },
   campView: (el) => { S.viewCamp = Number(el.dataset.id); S.view = 'results'; render(); window.scrollTo(0, 0); },
@@ -1937,6 +2126,7 @@ const actions = {
     const id = Number(el.dataset.id); const h = (S.imports || []).find((x) => x.id === id);
     S.lines = S.lines.filter((l) => l.imp !== id); S.imports = S.imports.filter((x) => x.id !== id);
     if (h && h.zones) h.zones.forEach(([zid, st, who]) => { const z = zoneById(zid); const other = S.imports.some((x) => (x.zones || []).some((v) => v[0] === zid)); if (z && z.who === 'Import frigo' && !other) { z.status = st; z.who = who; } });
+    suivre(FB.db.collection('campagnes').doc(String(FB.campId)).collection('imports').doc(String(id)).delete()).catch(() => {});
     toast('Import retiré, cellules rétablies.');
   },
   csv: () => { const c = S.viewCamp && S.campaigns.find((x) => x.id === S.viewCamp); if (c && c.snap) return withSnap(c.snap, () => actions.csvNow(c.name)); return actions.csvNow(openCamp() ? openCamp().name : 'inventaire'); },

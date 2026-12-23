@@ -85,5 +85,45 @@ service cloud.firestore {
       allow read: if equipe();
       allow write: if gestion();
     }
+
+    // Campagnes : ouvertes et supprimées par un administrateur.
+    match /campagnes/{camp} {
+      function ouverte() {
+        return get(/databases/$(db)/documents/campagnes/$(camp)).data.status == 'open';
+      }
+      allow read: if actif();
+      allow write: if admin();
+
+      // Comptages : un document par zone. Une zone prise n'est modifiable que par celui qui la compte.
+      match /zones/{zone} {
+        function profil() { return get(chemin()).data; }
+        function attribuee() {
+          return (role() == 'producteur' && zone in profil().zones)
+            || (role() == 'compteur' && (profil().get('zones', []).size() == 0 || zone in profil().zones));
+        }
+        function aMonNom() {
+          let d = request.resource.data;
+          return d.uid == request.auth.uid
+            && (d.who == profil().name || (resource != null && d.who == resource.data.who));
+        }
+        allow read: if equipe();
+        allow get: if actif() && role() == 'producteur' && zone in profil().zones;
+        // Prendre une zone libre.
+        allow create: if actif() && ouverte()
+          && (gestion() || (attribuee() && aMonNom() && request.resource.data.status == 'busy'));
+        // Prendre une zone libre, ou compter et terminer celle qu'on a prise.
+        allow update: if actif() && ouverte()
+          && (gestion()
+            || (attribuee() && aMonNom() && resource.data.status == 'free' && request.resource.data.status == 'busy')
+            || (aMonNom() && resource.data.status == 'busy' && resource.data.uid == request.auth.uid
+              && request.resource.data.status in ['busy', 'done']));
+        allow delete: if admin();
+      }
+      match /imports/{id} {
+        allow read: if gestion();
+        allow create, update: if gestion() && ouverte();
+        allow delete: if gestion();
+      }
+    }
   }
 }
