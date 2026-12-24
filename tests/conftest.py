@@ -108,8 +108,8 @@ def browser():
         b.close()
 
 
-COLS = ("articles", "conds", "zones", "plans", "photos", "prix", "reglages")
-DEPART = []  # copie des réglages de départ, remise en place avant chaque test
+# Réglages de départ (articles, prix, zones, plans, photos), aussi utiles comme copie de secours.
+DEPART = json.loads((ROOT / "tests" / "fixtures" / "reglages.json").read_text(encoding="utf-8"))
 
 
 def documents(col):
@@ -124,17 +124,8 @@ def documents(col):
 
 
 @pytest.fixture
-def reglages(ouvrir_vide):
-    """Base avec les réglages de départ (créés une fois par l'application, puis recopiés)."""
-    if not DEPART:
-        pg = ouvrir_vide()
-        essai(pg, "fab@exemple.fr")
-        pg.click("[data-act=regDepart]")
-        pg.wait_for_function("S.reg === 'ok'", timeout=30000)
-        pg.click("[data-act=logout]")
-        pg.wait_for_selector("#lg-id")
-        DEPART.extend(d for c in COLS for d in documents(c))
-        return
+def reglages(comptes):
+    """Base remplie avec les réglages de départ."""
     for i in range(0, len(DEPART), 200):
         code, r = appel(BASE + ":commit", {"writes": [{"update": d} for d in DEPART[i:i + 200]]})
         assert code == 200, r

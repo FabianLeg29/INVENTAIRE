@@ -184,9 +184,9 @@ def test_ouvrir_puis_supprimer_une_campagne_d_essai(page, ouvrir):
     page.click("[data-act=campDel]")
     page.click("[data-act=campDelYes]")
     marie.wait_for_function("!openCamp() && zoneById('B1A').status === 'free' && !Object.keys(S.counts).length")
-    page.wait_for_selector("text=Campagne supprimée")
+    page.wait_for_selector("text=Inventaire effacé")
     assert documents("campagnes") == [] and documents(f"campagnes/{camp}/zones") == []
-    assert page.evaluate("S.campaigns.length") == 1  # l'archive du 30/09 reste
+    assert page.evaluate("S.campaigns.length") == 0
 
 
 def test_zone_deja_comptee_non_renommable(page):

@@ -1,5 +1,5 @@
 """Réglages enregistrés : ils survivent au rechargement et arrivent sur les autres appareils."""
-from conftest import BASE, appel, attendre_envoi, campagne, documents, essai, login
+from conftest import BASE, DEPART, ROOT, appel, attendre_envoi, campagne, documents, essai, login
 
 PIXEL = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
 
@@ -15,22 +15,44 @@ def champ_prix(pg, ident):
     return pg.locator(f"[data-eprix='{ident}']")
 
 
-def test_premiere_mise_en_route(ouvrir_vide):
-    autre = ouvrir_vide()
-    essai(autre, "marie")
-    autre.wait_for_selector("text=pas encore prête")
-    assert autre.locator("[data-act=regDepart]").count() == 0
+def test_base_vide(ouvrir_vide):
     pg = ouvrir_vide()
-    essai(pg, "fab@exemple.fr")
-    pg.click("[data-act=regDepart]")
-    pg.wait_for_function("S.reg === 'ok'", timeout=30000)
+    essai(pg, "marie")
+    pg.wait_for_selector("text=Aucun réglage n’est enregistré")
+
+
+def test_chargement_et_menage_des_anciennes_quantites(ouvrir):
+    marie = ouvrir()
+    login(marie, "marie")
+    marie.wait_for_timeout(900)
+    assert marie.evaluate("FB.enCours") == 0  # un compteur n'efface rien
+    assert any("prev" in d["fields"] for d in documents("articles"))
+    pg = ouvrir()
+    login(pg, "fab@exemple.fr")
     assert pg.evaluate("[S.articles.length, S.conds.length, S.zones.length, S.plans.length]") == [222, 3, 34, 2]
-    assert pg.evaluate("S.articles.every((a) => { const d = DEPART.articles.find((x) => x.id === a.id); return (a.prix || 0) === (d.prix || 0) && (!d.prev || a.prev.val === d.prev.val); })")
-    autre.wait_for_function("S.reg === 'ok'")
-    # Rien n'est renvoyé vers la base après le chargement.
+    assert pg.evaluate("S.articles.filter(a => a.prix > 0).length") > 150
     pg.wait_for_timeout(900)
-    assert pg.evaluate("FB.enCours") == 0
-    assert all("prix" not in d["fields"] and "photo" not in d["fields"] for d in documents("articles"))
+    attendre_envoi(pg)
+    arts, prix = documents("articles"), documents("prix")[0]["fields"]
+    assert len(arts) == 222 and len(documents("photos")) == 64
+    assert not any(k in d["fields"] for d in arts for k in ("prev", "prix", "photo"))
+    assert not any("v" in v["mapValue"]["fields"] for v in prix.values())
+    # Tous les prix sont restés identiques.
+    avant = next(d for d in DEPART if d["name"].endswith("/prix/articles"))["fields"]
+    p = lambda f: {k: v["mapValue"]["fields"]["p"] for k, v in f.items() if "p" in v["mapValue"]["fields"]}
+    assert p(prix) == p(avant)
+    # Rien n'est renvoyé ensuite.
+    pg.reload()
+    pg.wait_for_function("S.reg === 'ok'")
+    pg.wait_for_timeout(900)
+    assert pg.evaluate("[FB.enCours, !!FB.tSync]") == [0, False]
+
+
+def test_aucun_prix_ni_inventaire_dans_la_page():
+    page = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert len(page) < 250_000
+    for trace in ("IFCO 4314", "WG PAPIER NEUTRE", "30/09/2026", "data:image/jpeg;base64,/9j"):
+        assert trace not in page
 
 
 def test_modifications_gardees(page):
@@ -60,7 +82,7 @@ def test_visible_sur_un_autre_appareil_sans_les_prix(page, ouvrir):
     login(marie, "marie")
     page.evaluate("const a = artById(2); a.name = 'Carton neuf'; a.prix = 1.23; render()")
     marie.wait_for_function("artById(2).name === 'Carton neuf'")
-    assert marie.evaluate("S.articles.every(a => !a.prix && !(a.prev && a.prev.val))")
+    assert marie.evaluate("S.articles.every(a => !a.prix)")
     page.evaluate("S.articles = S.articles.filter(a => a.id !== 1); render()")
     marie.wait_for_function("!artById(1)")
     attendre_envoi(page)

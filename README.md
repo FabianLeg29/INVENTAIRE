@@ -7,7 +7,7 @@ emballages, matières premières (légumes conditionnés ou en vrac), stock des 
 
 ## Ouvrir l’application
 
-Double-cliquer sur `index.html` : elle s’ouvre dans le navigateur (Chrome ou Edge conseillés). Une connexion internet est nécessaire.
+Adresse : https://fabianleg29.github.io/INVENTAIRE/ (Chrome ou Edge conseillés). Une connexion internet est nécessaire.
 
 | Rôle | Connexion |
 |---|---|

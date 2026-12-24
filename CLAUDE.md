@@ -18,9 +18,9 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 
 - Application **un seul fichier** : `index.html` (HTML + CSS + JavaScript vanilla, sans build, sans framework).
 - **Passage en vraie application, par étapes validées une à une par le porteur** : 1. connexion réelle (faite), 2. réglages (faite), 3. comptages (faite), 4. campagnes, 5. mise en ligne, 6. test pilote.
-- **Firebase** : projet `inventaire-leg`, formule gratuite Spark, Firestore à Paris (`europe-west9`). Hébergement prévu : GitHub Pages. Pas de Firebase Storage : photos en petit format dans Firestore. Aucun lien avec le projet du plan de stockage.
-- **Enregistré** : comptes, réglages, campagne ouverte, comptages, imports frigo. **Pas encore** : la clôture (`CLOTURE_ACTIVE = false`), dont l’archive figée doit être enregistrée à l’étape 4. L’archive du 30/09 est encore dans le code (`CAMP_DEPART`).
-- Demande du porteur : **aucun inventaire créé pendant les tests ne doit rester** au moment de la mise en service. Vider campagnes et comptages de test avant l’étape 5.
+- **Firebase** : projet `inventaire-leg`, formule gratuite Spark, Firestore à Paris (`europe-west9`). Hébergement : GitHub Pages, branche `main`, dossier racine, https://fabianleg29.github.io/INVENTAIRE/ : **tout ce qui arrive dans `main` est en ligne** quelques minutes après. Pas de Firebase Storage : photos en petit format dans Firestore. Aucun lien avec le projet du plan de stockage.
+- **Enregistré** : comptes, réglages, campagne ouverte, comptages, imports frigo. **Pas encore** : la clôture (`CLOTURE_ACTIVE = false`), dont l’archive figée doit être enregistrée à l’étape 4. `index.html` ne contient plus aucune donnée (ni prix, ni article, ni plan, ni archive du 30/09) : tout vient de Firebase.
+- Demandes du porteur : **aucun inventaire d’essai ne doit rester** au vrai démarrage (campagnes, comptages, demandes d’articles et comptes d’essai) ; essai en ligne sur 2 zones d’abord ; prévoir une **zone réservée à l’administrateur pour importer un tableau de mise à jour des prix** (à faire ; les prix actuels sont conservés).
 - Dépendances chargées par CDN : `xlsx-js-style@1.2.0` (export Excel), `firebase@13.5.1` (fichiers `compat`, avec empreinte `integrity` à recalculer à chaque changement de version) et les polices Barlow (Google Fonts).
 
 ## Connexion et droits
@@ -35,12 +35,12 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 ## Réglages enregistrés
 
 - Les écrans modifient `S` directement ; `planSync()` (appelé par `render()` et par chaque saisie) envoie ensuite **seulement les champs modifiés**. Les changements des autres appareils arrivent par `recevoir()`. Ne pas écrire dans Firestore ailleurs, sauf `saveUser()` et `setPhoto()`.
-- Collections : `articles/{id}`, `conds/{id}`, `zones/{code}`, `plans/{id}`, `photos/{idArticle}` (`{ img }`, chargée à l’affichage par `photoDe()`), `prix/articles` (un seul document : `{ [idArticle]: { p: prix, v: valeur précédente } }`), `reglages/etat` (témoin de la première mise en route).
+- Collections : `articles/{id}`, `conds/{id}`, `zones/{code}`, `plans/{id}`, `photos/{idArticle}` (`{ img }`, chargée à l’affichage par `photoDe()`), `prix/articles` (un seul document : `{ [idArticle]: { p: prix } }`), `reglages/etat` (témoin de la première mise en route).
 - **Jamais de prix dans `articles`** : les règles le refusent. `status`, `who` et `uid` des zones n’y vont pas : ils sont avec les comptages.
 - Firestore refuse les listes de listes : `zone.pts` est enregistré en texte JSON. Un document fait 1 Mo maximum (images de plan réduites à l’envoi).
 - Nouveaux identifiants : `newId()` (uniques entre appareils). `o` = ordre d’affichage.
 - Réaffichage venu d’un autre appareil : `renderDoux()`, qui attend la fin d’une saisie.
-- Les données de départ (`ETQ`, `EMBX`, `PLAN_IMG`…, prix compris) restent dans `index.html` pour la première mise en route. **À retirer à l’étape 5**, une fois la base remplie, sinon les prix restent lisibles dans la page.
+- Copie des réglages de départ : `tests/fixtures/reglages.json` (sert aux tests, et de secours si la base était perdue).
 
 ## Comptages enregistrés
 
@@ -49,7 +49,7 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 - Hors ligne : la saisie continue, une copie de secours est gardée dans le navigateur (`garderBrouillon()`) et reprise au rechargement (`reprendreBrouillon()`) si la zone est toujours réservée à la personne.
 - Les règles vérifient que seul le compteur de la zone la modifie, et seulement si la campagne est ouverte. Administrateurs et responsables peuvent tout corriger.
 - Une zone déjà utilisée dans la campagne en cours ne peut être ni renommée ni supprimée.
-- « Supprimer cette campagne (essai) » efface la campagne ouverte et tous ses comptages.
+- « Effacer cet inventaire d’essai » efface la campagne ouverte et tous ses comptages.
 
 ## Organisation du code (`index.html`)
 
@@ -99,7 +99,6 @@ Principes à respecter :
 
 - **Reconnaissance par photo** : masquée (`RECO_ACTIVE = false`). Elle utilise `fetch('https://api.anthropic.com/v1/messages')` **sans clé**. Cela ne fonctionne que dans l’aperçu Claude.
   En hébergement réel, passer par un petit serveur (proxy) qui détient la clé. **Ne jamais mettre de clé API dans `index.html` ni dans le dépôt.**
-- Le fichier contient les images des plans en base64 (~0,5 Mo) : éviter de réécrire le fichier entier, préférer des modifications ciblées.
 - **Le dépôt GitHub est public, c’est voulu** : le porteur du projet considère que les données déjà présentes (prix d’emballages, export du stock frigo…) ne sont pas sensibles. Ne jamais y mettre de mot de passe ni de clé secrète.
 
 ## Tester
