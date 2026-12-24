@@ -651,6 +651,13 @@ function sheetReco() {
     <div class="sheet-body">${body}</div></div></div>`;
 }
 
+// Même réglage que « Choisir les emballages » dans Admin > Accès (users.arts).
+function chezProducteurs(a) {
+  const ps = S.users.filter((u) => u.role === 'producteur' && (u.actif || u.arts.includes(a.id)));
+  if (a.cat !== 'emb' || a.pending || !ps.length) return '';
+  return `<div style="grid-column:1/-1"><div class="small muted" style="margin-bottom:6px">À compter chez les producteurs</div>
+      <div class="row">${ps.map((u) => `<button class="zchip" style="padding:0 10px" data-act="uArt" data-u="${esc(u.uid)}" data-id="${a.id}" aria-pressed="${u.arts.includes(a.id)}">${esc(u.societe || u.name)}</button>`).join('')}</div></div>`;
+}
 function viewArticles() {
   const tabs = tabsHTML('artTab', S.artTab, null, [['emb', 'Emballages'], ['mp', 'Mat. premières'], ['cond', 'Conditionnements']]);
   const head = `<div class="section-title"><h2>Articles</h2>${isAdmin() ? `<button class="btn primary" data-act="openNewArt">${S.artTab === 'cond' ? '+ Nouveau conditionnement' : '+ Nouvel article'}</button>` : ''}</div>
@@ -676,6 +683,7 @@ function viewArticles() {
       </div>
     <div style="grid-column:1/-1"><div class="small muted" style="margin-bottom:6px">Zones de comptage</div>
       <div class="row">${zonesInternes().map((z) => `<button class="zchip" data-act="toggleZone" data-art="${a.id}" data-id="${z.id}" aria-pressed="${a.zones.includes(z.id)}" aria-label="Zone ${z.id} ${esc(z.name)}">${z.id}</button>`).join('')}</div></div>
+    ${chezProducteurs(a)}
   </div>`).join('') || '<div class="empty">Aucun article dans cet onglet.</div>'}</div></fieldset>`;
 }
 function reqCount(a) {

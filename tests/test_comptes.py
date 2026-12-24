@@ -132,6 +132,24 @@ def test_producteur_compte_les_emballages_choisis(page, ouvrir):
     assert "Emballage vide chez GAEC Neuf" in open(d.value.path(), encoding="utf-8").read()
 
 
+def test_producteurs_sur_la_fiche_article(page):
+    """La fiche d'un emballage montre les producteurs par leur nom ; même réglage que dans Accès."""
+    login(page, "fab@exemple.fr")
+    page.click("[data-act=nav][data-id=articles]")
+    puce = page.locator("main [data-act=uArt][data-id='1']")
+    puce.wait_for()
+    assert puce.inner_text() == "EARL Exemple"
+    assert page.locator("main [data-act=toggleZone][data-id=PR1]").count() == 0
+    avant = puce.get_attribute("aria-pressed")
+    apres = "false" if avant == "true" else "true"
+    puce.click()
+    page.wait_for_selector(f"main [data-act=uArt][data-id='1'][aria-pressed={apres}]")
+    page.reload()
+    page.wait_for_function("S.reg === 'ok' && S.users.length > 1")
+    choisi = page.evaluate("S.users.find(u => u.login === 'earl.exemple').arts.includes(1)")
+    assert choisi == (apres == "true")
+
+
 def test_mot_de_passe_oublie(page):
     page.fill("#lg-id", "marie")
     page.click("[data-act=forgot]")

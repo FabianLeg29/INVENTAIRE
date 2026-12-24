@@ -49,7 +49,7 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 - Hors ligne : la saisie continue, une copie de secours est gardée dans le navigateur (`garderBrouillon()`) et reprise au rechargement (`reprendreBrouillon()`) si la zone est toujours réservée à la personne.
 - Les règles vérifient que seul le compteur de la zone la modifie, et seulement si la campagne est ouverte. Administrateurs et responsables peuvent tout corriger.
 - Une zone déjà utilisée dans la campagne en cours ne peut être ni renommée ni supprimée.
-- **Producteurs** : on veut seulement savoir ce qu’ils ont chez eux appartenant à La Légumière. L’administrateur choisit les emballages dans Admin › Accès (`users.arts`) ; la zone `PRn` est créée automatiquement (`completerProducteurs()`) et ne doit jamais être montrée à l’utilisateur.
+- **Producteurs** : on veut seulement savoir ce qu’ils ont chez eux appartenant à La Légumière. L’administrateur choisit les emballages dans Admin › Accès ou sur la fiche de l’article (même donnée : `users.arts`) ; la zone `PRn` est créée automatiquement (`completerProducteurs()`) et ne doit jamais être montrée à l’utilisateur.
 - « Effacer cet inventaire d’essai » efface la campagne ouverte et tous ses comptages.
 
 ## Organisation du code (`index.html`)
