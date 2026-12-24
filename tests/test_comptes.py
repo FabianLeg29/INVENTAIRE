@@ -1,5 +1,5 @@
 """Connexion et gestion des comptes, sur l'émulateur Firebase."""
-from conftest import AUTH, PROJET, appel, attendre_envoi, essai, login
+from conftest import AUTH, PROJET, appel, campagne, essai, login
 
 
 def comptes_admin(pg):
@@ -89,15 +89,47 @@ def test_recreer_un_acces_garde_les_zones(page, ouvrir, comptes):
     assert autre.evaluate("S.me.zones") == ["B1A", "B1K"]
 
 
-def test_zone_producteur_retrouvee_apres_rechargement(page):
+def test_producteur_compte_les_emballages_choisis(page, ouvrir):
+    """Aucune zone à créer : l'administrateur choisit les emballages, le producteur les compte."""
     login(page, "fab@exemple.fr")
     comptes_admin(page)
-    fiche(page, "EARL Exemple").locator("[data-act=uNewZone]").click()
-    page.wait_for_function("!!zoneById('PR2')")
-    attendre_envoi(page)
-    page.reload()
-    page.wait_for_function("S.reg === 'ok' && !!zoneById('PR2')")
-    assert page.evaluate("zoneById('PR2').owner") == "EARL Exemple"
+    page.click("[data-act=uNew]")
+    page.select_option("#nu-role", "producteur")
+    page.fill("#nu-name", "GAEC Neuf")
+    page.fill("#nu-login", "gaec")
+    page.fill("#nu-pw", "abc123")
+    page.click("[data-act=uCreate]")
+    page.wait_for_function("S.users.some(u => u.login === 'gaec' && u.zones.length === 1)")
+    fiche(page, "GAEC Neuf").locator("[data-act=uEmb]").click()
+    page.locator(".sheet [data-act=uArt]").nth(60).click()  # la liste ne remonte pas en haut
+    page.wait_for_selector(".sheet [data-act=uArt][aria-pressed=true]")
+    assert page.evaluate("$('.sheet').scrollTop + $('.sheet-body').scrollTop") > 500
+    page.locator(".sheet [data-act=uArt][aria-pressed=true]").click()
+    page.fill("#pesrch", "palette europe")
+    page.click(".sheet [data-act=uArt][data-id='1']")
+    page.wait_for_selector(".sheet [data-act=uArt][data-id='1'][aria-pressed=true]")
+    page.click(".sheet .btn[data-act=closeSheet]")
+    campagne(page)
+    gaec = ouvrir(390, 844)
+    login(gaec, "gaec", "abc123")
+    gaec.wait_for_function("S.cpt")
+    assert "zone" not in gaec.inner_text("main").lower().replace("période", "")
+    gaec.click("text=Compter mon stock")
+    gaec.click("[data-act=start]")
+    gaec.wait_for_selector("[data-act=finish]")
+    assert gaec.locator(".panel .item").count() == 1
+    gaec.fill(".panel input.qty", "18")
+    assert "zone" not in gaec.inner_text(".panel").lower()
+    gaec.click("[data-act=finish]")
+    page.wait_for_function("Object.values(S.counts).includes(18)")
+    gaec.click("[data-act=nav][data-id=results]")
+    assert "18" in gaec.inner_text("main") and "€" not in gaec.inner_text("main")
+    page.click("[data-act=nav][data-id=results]")
+    assert "chez GAEC Neuf : 18" in page.inner_text("main")
+    # La ligne est bien dans l'export.
+    with page.expect_download() as d:
+        page.click("[data-act=csvOnly]")
+    assert "Emballage vide chez GAEC Neuf" in open(d.value.path(), encoding="utf-8").read()
 
 
 def test_mot_de_passe_oublie(page):

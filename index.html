@@ -302,6 +302,8 @@ const isAdmin = () => !!S.me && S.me.role === 'admin';
 const canPrice = () => isAdmin();
 const isProd = () => !!S.me && S.me.role === 'producteur';
 const ownerOf = (zid) => { const z = zoneById(zid); return z && z.owner ? z.owner : ''; };
+const zonesInternes = () => S.zones.filter((z) => !z.owner); // sans les stocks chez les producteurs
+const nomLieu = (zid) => ownerOf(zid) ? 'chez ' + ownerOf(zid) : zid;
 const canSeeZone = (z) => !isProd() || (S.me.zones || []).includes(z.id);
 const isCompteur = () => !!S.me && S.me.role === 'compteur';
 const controllers = (zid) => S.users.filter((u) => u.role !== 'producteur' && u.actif && (u.zones || []).includes(zid)).map((u) => u.name);
@@ -314,7 +316,9 @@ const zoneArticles = (zid) => {
   if (isProd()) return S.articles.filter((a) => (S.me.arts || []).includes(a.id)).map((a) => ({ a, added: false }));
   const base = S.articles.filter((a) => a.zones.includes(zid)).map((a) => ({ a, added: false }));
   const ex = (S.extra[zid] || []).filter((id) => !base.some((b) => b.a.id === id)).map((id) => ({ a: artById(id), added: true })).filter((x) => x.a);
-  return base.concat(ex);
+  const la = new Set(base.concat(ex).map((x) => x.a.id));
+  const compte = S.articles.filter((a) => a.cat === 'emb' && !la.has(a.id) && S.counts[zid + '|' + a.id] > 0).map((a) => ({ a, added: false }));
+  return base.concat(ex, compte);
 };
 const needsValidation = (l) => !!l.condId && hasQty(l);
 const pendingValidation = () => S.lines.filter((l) => needsValidation(l) && !l.validated).length;
@@ -362,11 +366,15 @@ function zoneStyle(z) {
 }
 const zoneLabel = (z) => z.status === 'done' ? 'Comptée par ' + z.who : isMine(z) ? 'En cours par vous' : z.status === 'busy' ? 'En cours par ' + z.who : 'À compter';
 function viewMyZones() {
-  if (!openCamp()) return `<div class="section-title"><h2>Mes zones de stock</h2></div><div class="empty">Aucune campagne d’inventaire n’est ouverte pour le moment. Vous pourrez déclarer votre stock à la prochaine.</div>`;
-  const zones = S.zones.filter(canSeeZone);
-  return `<div class="section-title"><h2>Mes zones de stock</h2></div>
-  <p class="muted" style="margin-top:0">Bonjour ${esc(S.me.name)}. Touchez votre zone pour déclarer votre stock : produit, conditionnement, lot, nombre de colis ou de palox et poids.</p>
-  ${zones.length ? zoneList(zones) : '<div class="empty">Aucune zone ne vous est encore attribuée. Contactez La Légumière.</div>'}`;
+  const titre = '<div class="section-title"><h2>Mon stock</h2></div>';
+  if (!openCamp()) return titre + '<div class="empty">Aucun inventaire n’est ouvert pour le moment. Vous pourrez déclarer votre stock au prochain.</div>';
+  const zones = S.zones.filter(canSeeZone), n = S.articles.filter((a) => S.me.arts.includes(a.id)).length;
+  if (!zones.length || !n) return titre + '<div class="empty">La Légumière n’a pas encore choisi ce que vous devez compter. Contactez-la.</div>';
+  return titre + `<p class="muted" style="margin-top:0">Bonjour ${esc(S.me.name)}. Comptez ce que vous avez chez vous et qui appartient à La Légumière.</p>
+  <div class="cards">${zones.map((z) => `<div class="line" style="background:var(--surface)">
+    <div class="item-name">${esc(zones.length > 1 ? z.name : 'Stock chez vous')}</div>
+    <div class="item-meta">${n} article${n > 1 ? 's' : ''} à compter · ${z.status === 'done' ? 'Terminé, merci !' : z.status === 'busy' ? (isMine(z) ? 'Commencé, pas encore terminé' : 'En cours par ' + esc(z.who)) : 'Pas encore commencé'}</div>
+    <button class="btn ${z.status === 'done' ? '' : 'primary'} block" data-act="openZone" data-id="${esc(z.id)}">${z.status === 'done' ? 'Voir ce que j’ai déclaré' : isMine(z) ? 'Continuer' : 'Compter mon stock'}</button></div>`).join('')}</div>`;
 }
 const planById = (id) => S.plans.find((p) => p.id === id);
 const rectPts = (r) => [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]];
@@ -434,11 +442,11 @@ function viewPlan() {
   </div>
   ${zoneList(zones)}` : '<div class="empty">Aucun plan. Ajoutez-en un dans Admin › Zones.</div>'}
   ${S.zones.some((z) => !planById(z.page) && !z.owner) ? `<h3 style="font-size:18px;margin:18px 0 0">Zones hors plan</h3>${zoneList(S.zones.filter((z) => !planById(z.page) && !z.owner))}` : ''}
-  ${S.zones.some((z) => z.owner) ? `<h3 style="font-size:18px;margin:18px 0 0">Zones des producteurs</h3>${zoneList(S.zones.filter((z) => z.owner))}` : ''}`;
+  ${S.zones.some((z) => z.owner) ? `<h3 style="font-size:18px;margin:18px 0 0">Stocks chez les producteurs</h3>${zoneList(S.zones.filter((z) => z.owner))}` : ''}`;
 }
 function zoneList(zones) {
   return `<div class="zlist">${zones.map((z) => { const st = zoneStyle(z); const n = zoneArticles(z.id).length; return `<button class="zrow" data-act="openZone" data-id="${z.id}">
-    <span class="zcode">${esc(z.id)}</span><span class="zname"><b>${esc(z.name)}</b><span>${zoneLabel(z)} · ${n} article${n > 1 ? 's' : ''}${!isProd() && controllers(z.id).length ? ' · contrôle : ' + esc(controllers(z.id).join(', ')) : ''}</span></span>${myCheck(z) ? '<span class="tag mp" style="margin:0">À moi</span>' : ''}<span class="zdot" style="background:${st.dot};border-color:${st.dot === 'transparent' ? 'var(--line-strong)' : st.dot}"></span></button>`; }).join('')}</div>`;
+    ${z.owner ? '' : `<span class="zcode">${esc(z.id)}</span>`}<span class="zname"><b>${esc(z.name)}</b><span>${zoneLabel(z)} · ${n} article${n > 1 ? 's' : ''}${!isProd() && controllers(z.id).length ? ' · contrôle : ' + esc(controllers(z.id).join(', ')) : ''}</span></span>${myCheck(z) ? '<span class="tag mp" style="margin:0">À moi</span>' : ''}<span class="zdot" style="background:${st.dot};border-color:${st.dot === 'transparent' ? 'var(--line-strong)' : st.dot}"></span></button>`; }).join('')}</div>`;
 }
 
 function itemHTML(z, a, added) {
@@ -492,7 +500,11 @@ function panelZone() {
   const z = zoneById(S.zoneId);
   if (!z) return '';
   let banner = '';
-  if (z.status === 'done') banner = `<div class="banner done">${I.check}<span>Zone comptée par <b>${esc(z.who)}</b>. ${isResp() ? 'Vous pouvez la rouvrir si besoin.' : 'Seul le responsable peut la rouvrir.'}</span></div>`;
+  if (isProd()) {
+    if (z.status === 'done') banner = `<div class="banner done">${I.check}<span>Stock déclaré, merci. Pour le corriger, contactez La Légumière.</span></div>`;
+    else if (isMine(z)) banner = `<div class="banner mine">${I.check}<span>Vos quantités sont enregistrées au fur et à mesure. Touchez « J’ai terminé » à la fin.</span></div>`;
+    else if (z.status === 'busy') banner = `<div class="banner busy">${I.lock}<span>Saisie en cours par <b>${esc(z.who)}</b>.</span></div>`;
+  } else if (z.status === 'done') banner = `<div class="banner done">${I.check}<span>Zone comptée par <b>${esc(z.who)}</b>. ${isResp() ? 'Vous pouvez la rouvrir si besoin.' : 'Seul le responsable peut la rouvrir.'}</span></div>`;
   else if (isMine(z)) banner = `<div class="banner mine">${I.lock}<span>Zone verrouillée à votre nom. Personne d’autre ne peut la compter.</span></div>`;
   else if (z.status === 'busy') banner = `<div class="banner busy">${I.lock}<span>Zone en cours de comptage par <b>${esc(z.who)}</b>. Elle ne peut pas être comptée deux fois.</span></div>`;
   const items = zoneArticles(z.id);
@@ -510,14 +522,14 @@ function panelZone() {
   let foot = '';
   if (!openCamp()) banner += `<div class="banner busy">${I.lock}<span>Aucune campagne d’inventaire ouverte : la saisie est fermée.</span></div>`;
   else if (z.status === 'free' && !canCount(z)) banner += `<div class="banner busy">${I.lock}<span>Zone attribuée à <b>${esc(controllers(z.id).join(', ') || 'un autre compteur')}</b>. Vous pouvez la consulter mais pas la compter.</span></div>`;
-  if (z.status === 'free' && canCount(z)) foot = `<button class="btn primary block" data-act="start" ${S.prise ? 'disabled' : ''}>${S.prise ? 'Réservation…' : 'Commencer le comptage de cette zone'}</button>`;
-  else if (isMine(z)) foot = `${RECO_ACTIVE ? `<button class="btn reco block" data-act="recoStart">${I.scan}Reconnaître un article par photo</button>` : ''}${isProd() ? '' : '<button class="btn ghost block" data-act="openAdd">+ Ajouter un article trouvé ici</button>'}<button class="btn dark block" data-act="finish">Terminer la zone</button>`;
+  if (z.status === 'free' && canCount(z)) foot = `<button class="btn primary block" data-act="start" ${S.prise ? 'disabled' : ''}>${S.prise ? 'Réservation…' : (isProd() ? 'Commencer' : 'Commencer le comptage de cette zone')}</button>`;
+  else if (isMine(z)) foot = `${RECO_ACTIVE ? `<button class="btn reco block" data-act="recoStart">${I.scan}Reconnaître un article par photo</button>` : ''}${isProd() ? '' : '<button class="btn ghost block" data-act="openAdd">+ Ajouter un article trouvé ici</button>'}<button class="btn dark block" data-act="finish">${isProd() ? 'J’ai terminé' : 'Terminer la zone'}</button>`;
   else if (z.status === 'done' && isResp()) foot = `<button class="btn block" data-act="reopen">Rouvrir la zone</button>`;
   else if (z.status === 'busy' && isResp()) foot = `<button class="btn warn block" data-act="unlock">Débloquer (comptage abandonné)</button>`;
   return `<div class="scrim" data-act="closeZoneBg"><div class="panel" role="dialog" aria-modal="true" aria-labelledby="zt">
     <div class="panel-head"><button class="icon-btn" data-act="closeZone" aria-label="Retour au plan">${I.back}</button>
-      <span class="code" style="width:auto;min-width:40px;padding:0 8px">${z.id}</span><h2 id="zt">${esc(z.name)}</h2></div>
-    <div class="panel-body">${banner}${tabsHTML('zoneTab', S.zoneTab, counts)}${hint}${content}</div>
+      ${isProd() ? '<h2 id="zt">Mon stock</h2>' : `${z.owner ? '' : `<span class="code" style="width:auto;min-width:40px;padding:0 8px">${z.id}</span>`}<h2 id="zt">${esc(z.name)}</h2>`}</div>
+    <div class="panel-body">${banner}${isProd() && !(counts.emb && counts.mp) ? '' : tabsHTML('zoneTab', S.zoneTab, counts)}${hint}${content}</div>
     ${foot ? `<div class="panel-foot">${foot}</div>` : ''}
   </div></div>`;
 }
@@ -605,7 +617,7 @@ function sheetNewArt() {
     <div class="sheet-head"><h3 id="st">Nouvel article</h3><button class="icon-btn" data-act="closeSheet" aria-label="Fermer">${I.close}</button></div>
     <div class="sheet-body">${catChoice()}
       ${S.addCat ? `${newArtForm()}
-      <div class="field"><label>Zones où le compter</label><div class="row">${S.zones.map((z) => `<button class="zchip" data-act="naZone" data-id="${z.id}" aria-pressed="${(S.naZones || []).includes(z.id)}">${z.id}</button>`).join('')}</div></div>
+      <div class="field"><label>Zones où le compter</label><div class="row">${zonesInternes().map((z) => `<button class="zchip" data-act="naZone" data-id="${z.id}" aria-pressed="${(S.naZones || []).includes(z.id)}">${z.id}</button>`).join('')}</div></div>
       <button class="btn primary block" data-act="createArt">Créer l’article</button>
       <div class="small muted">Ajoutez la photo ensuite depuis la liste des articles.</div>` : ''}
     </div></div></div>`;
@@ -652,7 +664,7 @@ function viewArticles() {
     (S.artTab === 'emb' ? `<div class="chips">${[['all', 'Tous']].concat(Object.entries(FAMS)).map(([k, l]) => `<button class="chip" data-act="artFam" data-id="${k}" aria-pressed="${fam === k}">${l} (${S.articles.filter((a) => a.cat === 'emb' && (k === 'all' || famOf(a) === k)).length})</button>`).join('')}</div>` : '');
   const bulk = isAdmin() && S.artTab !== 'cond' && (fam !== 'all' || aq) && list.length ? `<div class="row" style="margin:-2px 0 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 10px">
     <span class="small" style="flex:1;min-width:160px">Affecter les <b>${list.length}</b> articles affichés à la zone</span>
-    <select id="bulkZone" style="height:42px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);padding:0 8px">${S.zones.map((z) => `<option value="${z.id}">${esc(z.id)} · ${esc(z.name)}</option>`).join('')}</select>
+    <select id="bulkZone" style="height:42px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);padding:0 8px">${zonesInternes().map((z) => `<option value="${z.id}">${esc(z.id)} · ${esc(z.name)}</option>`).join('')}</select>
     <button class="btn" style="min-height:42px" data-act="bulkZone">Affecter</button></div>` : '';
   S._bulkIds = list.map((a) => a.id);
   return head + filters + bulk + `<fieldset ${isAdmin() ? '' : 'disabled'} style="border:0;padding:0;margin:0;min-width:0"><div class="cards">${list.map((a) => `<div class="item">${photoBtn(a)}
@@ -663,7 +675,7 @@ function viewArticles() {
       ${a.cat === 'emb' ? `<div><button class="chip" style="margin-top:8px" data-act="toggleColis" data-id="${a.id}" aria-pressed="${!!a.colis}">${a.colis ? 'Sert de colis ✓' : 'Sert de colis ?'}</button></div>` : ''}
       </div>
     <div style="grid-column:1/-1"><div class="small muted" style="margin-bottom:6px">Zones de comptage</div>
-      <div class="row">${S.zones.map((z) => `<button class="zchip" data-act="toggleZone" data-art="${a.id}" data-id="${z.id}" aria-pressed="${a.zones.includes(z.id)}" aria-label="Zone ${z.id} ${esc(z.name)}">${z.id}</button>`).join('')}</div></div>
+      <div class="row">${zonesInternes().map((z) => `<button class="zchip" data-act="toggleZone" data-art="${a.id}" data-id="${z.id}" aria-pressed="${a.zones.includes(z.id)}" aria-label="Zone ${z.id} ${esc(z.name)}">${z.id}</button>`).join('')}</div></div>
   </div>`).join('') || '<div class="empty">Aucun article dans cet onglet.</div>'}</div></fieldset>`;
 }
 function reqCount(a) {
@@ -744,7 +756,7 @@ function totals() {
       const loose = loosePieces(a), used = usedPieces(a);
       if (!loose && !used) return;
       rows.push({ a, total: fmtN(loose + used) + ' pièces', value: (loose + used) * prixPiece(a),
-        detail: [parts.map(([z, v]) => `${z} : ${v} ${a.unit}`).join(', '), loose ? `vides : ${fmtN(loose)} pièces` : '', used ? `en conditionné : ${fmtN(used)} pièces` : ''].filter(Boolean).join(' ; '), ok: '' });
+        detail: [parts.map(([z, v]) => `${nomLieu(z)} : ${v} ${a.unit}`).join(', '), loose ? `vides : ${fmtN(loose)} pièces` : '', used ? `en conditionné : ${fmtN(used)} pièces` : ''].filter(Boolean).join(' ; '), ok: '' });
     }
   });
   return rows;
@@ -769,32 +781,29 @@ function viewAdmin() {
       <div class="row">${S.zones.filter((z) => !z.owner).map((z) => `<button class="zchip" style="padding:0 8px" data-act="uZone" data-u="${esc(u.uid)}" data-id="${z.id}" aria-pressed="${(u.zones || []).includes(z.id)}" title="${esc(z.name)}">${esc(z.id)}</button>`).join('')}</div>` : ''}
     ${u.role === 'producteur' ? `
       <label class="mini"><span>Société</span><input value="${esc(u.societe || '')}" data-usoc="${esc(u.uid)}"></label>
-      <div class="small muted" style="font-weight:600">Zones accessibles</div>
-      <div class="row">${S.zones.filter((z) => z.owner).map((z) => `<button class="zchip" style="padding:0 10px" data-act="uZone" data-u="${esc(u.uid)}" data-id="${z.id}" aria-pressed="${(u.zones || []).includes(z.id)}">${esc(z.name)}</button>`).join('')}
-        <button class="btn ghost" style="min-height:36px" data-act="uNewZone" data-u="${esc(u.uid)}">+ Créer sa zone</button></div>
-      <div class="small muted" style="font-weight:600">Produits qu’il peut déclarer</div>
+      ${(() => { const e = S.articles.filter((a) => a.cat === 'emb' && u.arts.includes(a.id)); return `<div class="small muted" style="font-weight:600">Emballages à compter chez lui (${e.length})</div>
+      ${e.length ? `<div class="small">${e.map((a) => esc(a.name)).join(', ')}</div>` : '<div class="small">Aucun pour l’instant.</div>'}
+      <button class="btn block" data-act="uEmb" data-u="${esc(u.uid)}">Choisir les emballages</button>`; })()}
+      <div class="small muted" style="font-weight:600">Matières premières à compter (facultatif)</div>
       <div class="row">${mps.map((a) => `<button class="zchip" style="padding:0 10px" data-act="uArt" data-u="${esc(u.uid)}" data-id="${a.id}" aria-pressed="${(u.arts || []).includes(a.id)}">${esc(a.name)}</button>`).join('')}</div>` : ''}
   </div>`; };
   return `<div style="margin-bottom:14px">${tabs}</div>
   <div class="section-title"><h2>Comptes et accès</h2><button class="btn primary" data-act="uNew">+ Nouveau compte</button></div>
-  <p class="small muted" style="margin-top:0">Administrateurs et responsables se connectent avec leur adresse e-mail ; compteurs et producteurs avec un identifiant simple. Un producteur ne voit que ses zones et les produits cochés ici. Son stock s’ajoute à celui de La Légumière dans les Résultats, avec le détail par société.</p>
+  <p class="small muted" style="margin-top:0">Administrateurs et responsables se connectent avec leur adresse e-mail ; compteurs et producteurs avec un identifiant simple. Un producteur ne voit que les articles choisis ici. Son stock s’ajoute à celui de La Légumière dans les Résultats, avec le détail par société.</p>
   <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${S.users.map(card).join('')}</div>`;
 }
 function viewZonesAdmin() {
-  const socs = [...new Set(S.users.filter((u) => u.role === 'producteur' && u.societe).map((u) => u.societe))];
   const used = (z) => zoneUtilisee(z.id);
   const plans = S.plans.map((p) => `<div class="line" style="background:var(--surface)">
     <div style="background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;max-height:160px">${planSVG(p, { faint: true })}</div>
     <label class="mini"><span>Nom du plan</span><input value="${esc(p.name)}" data-pname="${p.id}"></label>
     <div class="row"><button class="btn" data-act="planReplace" data-id="${p.id}">Remplacer l’image</button><button class="btn" data-act="planDel" data-id="${p.id}">Supprimer</button>
     <span class="small muted">${S.zones.filter((z) => z.page === p.id).length} zones</span></div></div>`).join('');
-  const zones = S.zones.map((z) => `<div class="line" style="background:var(--surface)">
+  const zones = zonesInternes().map((z) => `<div class="line" style="background:var(--surface)">
     <div class="line-grid" style="grid-template-columns:minmax(0,.7fr) minmax(0,1.6fr)">
       <label class="mini"><span>Code</span><input value="${esc(z.id)}" data-zcode="${esc(z.id)}" maxlength="10" style="text-transform:uppercase"></label>
       <label class="mini"><span>Nom</span><input value="${esc(z.name)}" data-zname="${esc(z.id)}"></label></div>
-    <div class="line-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-      <label class="mini"><span>Plan</span><select data-zpage="${esc(z.id)}"><option value="0" ${!planById(z.page) ? 'selected' : ''}>Hors plan</option>${S.plans.map((p) => `<option value="${p.id}" ${z.page === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-      <label class="mini"><span>Producteur</span><select data-zowner="${esc(z.id)}"><option value="">La Légumière</option>${socs.map((o) => `<option ${z.owner === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label></div>
+    <label class="mini"><span>Plan</span><select data-zpage="${esc(z.id)}"><option value="0" ${!planById(z.page) ? 'selected' : ''}>Hors plan</option>${S.plans.map((p) => `<option value="${p.id}" ${z.page === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
     <div class="row">${planById(z.page) ? `<button class="btn" data-act="zPlace" data-id="${esc(z.id)}">${z.w > 0 ? 'Redessiner sur le plan' : 'Dessiner sur le plan'}</button>` : ''}
       <button class="btn" data-act="zDel" data-id="${esc(z.id)}" ${used(z) ? 'disabled title="Zone avec du stock saisi"' : ''}>Supprimer</button>
       ${planById(z.page) && !(z.w > 0) ? '<span class="tag flag">Pas encore dessinée</span>' : ''}</div>
@@ -802,8 +811,8 @@ function viewZonesAdmin() {
   return `<div class="section-title"><h2>Plans</h2><button class="btn primary" data-act="planAdd">+ Ajouter un plan (image)</button></div>
   <p class="small muted" style="margin-top:0">Image PNG ou JPG (photo ou export du plan). Une zone se dessine sur le plan avec un ou plusieurs rectangles, ou point par point pour suivre une forme irrégulière.</p>
   <div class="cards">${plans || '<div class="empty">Aucun plan.</div>'}</div>
-  <div class="section-title" style="margin-top:22px"><h2>Zones (${S.zones.length})</h2><button class="btn primary" data-act="zAdd">+ Nouvelle zone</button></div>
-  <p class="small muted" style="margin-top:0">Une zone avec du stock saisi ne peut pas être supprimée. Son code ne peut pas changer non plus avant la clôture.</p>
+  <div class="section-title" style="margin-top:22px"><h2>Zones (${zonesInternes().length})</h2><button class="btn primary" data-act="zAdd">+ Nouvelle zone</button></div>
+  <p class="small muted" style="margin-top:0">Une zone avec du stock saisi ne peut pas être supprimée. Son code ne peut pas changer non plus avant la clôture. Le stock chez les producteurs se gère dans l’onglet Accès.</p>
   <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">${zones}</div>`;
 }
 function placeOverlay() {
@@ -989,7 +998,7 @@ const FB_CONFIG = {
 };
 // Firebase exige une adresse : « marie » devient « marie@… » en coulisses. Aucun courrier n'y arrive.
 const ID_DOMAINE = 'inventaire-leg.firebaseapp.com';
-const FB = { auth: null, db: null, app2: null, stopMe: null, stopUsers: null, stops: [], stopsZ: {}, prixVu: {}, enCours: 0 };
+const FB = { auth: null, db: null, app2: null, stopMe: null, stopUsers: null, stops: [], stopsZ: {}, prixVu: {}, enCours: 0, zonesFaites: new Set() };
 const parMail = (role) => role === 'admin' || role === 'responsable';
 const rolesPour = (role) => (parMail(role) ? ['admin', 'responsable'] : ['compteur', 'producteur']).filter((k) => k !== 'admin' || isAdmin() || role === 'admin');
 const userById = (uid) => S.users.find((u) => u.uid === uid);
@@ -1060,7 +1069,7 @@ function listenUsers() {
   FB.stopUsers = (isResp() ? col : col.where('role', '==', 'compteur')).onSnapshot((q) => {
     const list = q.docs.map(lireProfil).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
     if (JSON.stringify(list) === JSON.stringify(S.users)) return;
-    S.users = list; renderDoux();
+    S.users = list; completerProducteurs(); renderDoux();
   }, (e) => toast(fbErreur(e)));
 }
 function saveUser(uid, patch) {
@@ -1115,6 +1124,32 @@ function sheetNewUser() {
       ${n.err ? `<div class="banner busy" role="alert"><span>${esc(n.err)}</span></div>` : ''}
       <button class="btn primary block" data-act="uCreate" ${n.busy ? 'disabled' : ''}>${n.busy ? 'Enregistrement…' : redo ? 'Recréer l’accès' : 'Créer le compte'}</button>
     </div></div></div>`;
+}
+function sheetProdEmb() {
+  const u = userById(S.pe.uid); if (!u) return '';
+  const q = S.pe.q.trim().toLowerCase(), choisi = (a) => u.arts.includes(a.id);
+  const list = S.articles.filter((a) => a.cat === 'emb' && !a.pending && (!q || (a.name + ' ' + a.ref + ' ' + (a.inv || '')).toLowerCase().includes(q)));
+  const un = (a) => `<button class="pick" data-act="uArt" data-u="${esc(u.uid)}" data-id="${a.id}" aria-pressed="${choisi(a)}" style="margin-bottom:8px;${choisi(a) ? 'border:2px solid var(--leek);background:var(--leek-soft)' : ''}">
+    <span><b>${esc(a.name)}</b><br><span class="item-meta">${esc(a.ref)}${a.inv ? ' · inv. ' + esc(a.inv) : ''} · compté en ${esc(a.unit)}</span></span><span class="plus" aria-hidden="true">${choisi(a) ? '✓' : '+'}</span></button>`;
+  const groupes = Object.keys(FAMS).map((f) => { const g = list.filter((a) => famOf(a) === f); return g.length ? `<div class="group-title" style="margin:8px 0 6px">${FAMS[f]} (${g.length})</div>` + g.map(un).join('') : ''; }).join('');
+  return `<div class="sheet-wrap"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st">
+    <div class="sheet-head"><h3 id="st">Emballages chez ${esc(u.societe)}</h3><button class="icon-btn" data-act="closeSheet" aria-label="Fermer">${I.close}</button></div>
+    <div class="sheet-body">
+      <div class="small muted">Touchez un emballage pour l’ajouter ou l’enlever. C’est enregistré tout de suite.</div>
+      <div class="field"><label for="pesrch">Rechercher</label><input id="pesrch" type="search" placeholder="Code ou nom (ex. IFCO, palette)" value="${esc(S.pe.q)}" data-pesearch></div>
+      ${groupes || '<div class="empty">Aucun emballage ne correspond.</div>'}
+      <button class="btn primary block" data-act="closeSheet" style="position:sticky;bottom:0">Terminé</button>
+    </div></div></div>`;
+}
+// Le stock chez un producteur est rangé dans une « zone » cachée, créée toute seule : personne n'a à s'en occuper.
+function completerProducteurs() {
+  if (!isResp() || S.reg !== 'ok') return;
+  S.users.filter((u) => u.role === 'producteur' && !u.zones.length && !FB.zonesFaites.has(u.uid)).forEach((u) => {
+    FB.zonesFaites.add(u.uid);
+    let n = 1; while (zoneById('PR' + n)) n++;
+    S.zones.push(zoneProducteur('PR' + n, u.societe)); saveUser(u.uid, { zones: ['PR' + n] });
+  });
+  planSync();
 }
 function viewLogin() {
   const wait = !S.auth || S.auth === 'load';
@@ -1373,7 +1408,7 @@ function listenReglages() {
 const erreurLecture = (e) => { console.error(e); S.regErr = /permission-denied/.test(e.code || '') ? 'La base refuse l’accès aux réglages. Les règles Firebase sont-elles à jour ?' : fbErreur(e); render(); };
 function listenCols() {
   const attend = new Set();
-  const pret = (k) => { if (attend.delete(k) && !attend.size) { S.reg = 'ok'; S.regErr = ''; if (!planById(S.planPage) && S.plans[0]) S.planPage = S.plans[0].id; render(); } else if (S.reg === 'ok') renderDoux(); };
+  const pret = (k) => { if (attend.delete(k) && !attend.size) { S.reg = 'ok'; S.regErr = ''; completerProducteurs(); if (!planById(S.planPage) && S.plans[0]) S.planPage = S.plans[0].id; render(); } else if (S.reg === 'ok') renderDoux(); };
   const opt = { includeMetadataChanges: true };
   const cols = isProd() ? ['articles', 'conds'] : nomsCols;
   cols.forEach((c) => attend.add(c)); if (isAdmin()) attend.add('prix'); if (isProd()) attend.add('mesZones');
@@ -1680,17 +1715,17 @@ function impGo() {
 }
 
 function prodStock() {
-  const by = {};
-  S.lines.filter((l) => ownerOf(l.zoneId) && hasQty(l)).forEach((l) => {
-    const o = ownerOf(l.zoneId); (by[o] = by[o] || []).push(l);
-  });
+  const by = {}, de = (o) => (by[o] = by[o] || { ls: [], emb: [] });
+  S.lines.filter((l) => ownerOf(l.zoneId) && hasQty(l)).forEach((l) => de(ownerOf(l.zoneId)).ls.push(l));
+  S.zones.filter((z) => z.owner).forEach((z) => S.articles.forEach((a) => { const q = S.counts[z.id + '|' + a.id]; if (a.cat === 'emb' && q > 0) de(z.owner).emb.push([a, q, z.who]); }));
   const socs = Object.keys(by).filter((o) => !isProd() || o === S.me.societe);
   if (!socs.length) return isProd() ? '<div class="empty">Vous n’avez encore rien déclaré.</div>' : '';
+  const tete = (h) => `<div class="table-box" style="margin-bottom:10px"><table><thead><tr>${h}</tr></thead><tbody>`;
   return socs.map((o) => {
-    const ls = by[o]; const kg = ls.filter((l) => !isSorti(l)).reduce((t, l) => t + (Number(l.kg) || 0), 0);
-    return `<h3 style="font-size:19px;margin:18px 0 8px">${isProd() ? 'Mon stock déclaré' : 'Stock producteur : ' + esc(o)} · ${fmtN(kg)} kg</h3>
-    <div class="table-box"><table><thead><tr><th>Produit</th><th>Conditionnement</th><th>Lot</th><th style="text-align:right">Quantité</th><th>Saisi par</th></tr></thead><tbody>
-    ${ls.map((l) => `<tr><td><b>${esc(artById(l.artId).name)}</b></td><td>${esc(condLabel(l))}</td><td>${esc(l.lot || '—')}</td><td class="num">${lineText(l)}</td><td>${esc(l.user)}</td></tr>`).join('')}</tbody></table></div>`;
+    const { ls, emb } = by[o]; const kg = ls.filter((l) => !isSorti(l)).reduce((t, l) => t + (Number(l.kg) || 0), 0);
+    return `<h3 style="font-size:19px;margin:18px 0 8px">${isProd() ? 'Mon stock déclaré' : 'Stock chez ' + esc(o)}${ls.length ? ' · ' + fmtN(kg) + ' kg' : ''}</h3>
+    ${emb.length ? tete('<th>Emballage</th><th style="text-align:right">Quantité</th><th>Saisi par</th>') + emb.map(([a, q, who]) => `<tr><td><b>${esc(a.name)}</b><br><span class="item-meta">${esc(a.ref)}</span></td><td class="num">${fmtN(q)} ${esc(a.unit)}</td><td>${esc(who)}</td></tr>`).join('') + '</tbody></table></div>' : ''}
+    ${ls.length ? tete('<th>Produit</th><th>Conditionnement</th><th>Lot</th><th style="text-align:right">Quantité</th><th>Saisi par</th>') + ls.map((l) => `<tr><td><b>${esc(artById(l.artId).name)}</b></td><td>${esc(condLabel(l))}</td><td>${esc(l.lot || '—')}</td><td class="num">${lineText(l)}</td><td>${esc(l.user)}</td></tr>`).join('') + '</tbody></table></div>' : ''}`;
   }).join('');
 }
 function sortisHTML() {
@@ -1712,7 +1747,7 @@ function viewResults() {
   return viewResultsCore(false);
 }
 function viewResultsCore(arch) {
-  if (isProd()) return `<div class="section-title"><h2>Mon stock</h2></div>${prodStock()}`;
+  if (isProd()) return `<div class="section-title"><h2>Récapitulatif</h2></div>${prodStock()}`;
   const rows = totals();
   const emb = rows.filter((r) => r.a.cat === 'emb'), mp = rows.filter((r) => r.a.cat === 'mp');
   const valEmb = emb.reduce((t, r) => t + r.value, 0);
@@ -1735,13 +1770,14 @@ function render() {
   if (!S.me) { $('#app').innerHTML = viewLogin(); document.body.classList.add('no-nav'); return; }
   document.body.classList.remove('no-nav');
   const pend = pendingValidation();
-  const navs = isProd() ? [['plan', 'Mes zones', I.map], ['results', 'Mon stock', I.sum]]
+  const navs = isProd() ? [['plan', 'Mon stock', I.list], ['results', 'Récapitulatif', I.sum]]
     : [['plan', 'Plan', I.map], ['articles', 'Articles', I.list], ['results', 'Résultats', I.sum]].concat(isResp() ? [['admin', 'Admin', I.imp]] : []);
   if (!navs.some(([k]) => k === S.view)) S.view = 'plan';
   const body = S.reg !== 'ok' ? viewAttente() : S.view === 'plan' ? viewPlan() : S.view === 'valid' ? viewValidation() : S.view === 'articles' ? viewArticles() : S.view === 'admin' ? viewAdmin() : viewResults();
   const active = document.activeElement;
   const keepId = active && active.id;
   const panelScroll = $('.panel-body') ? $('.panel-body').scrollTop : 0;
+  const titre = $('.sheet h3'), sheetScroll = titre && ['.sheet', '.sheet-body'].map((s) => $(s).scrollTop), sheetTitre = titre && titre.textContent;
   $('#app').innerHTML = `<div class="app">
     <header class="top"><h1>Inventaire<small>${openCamp() ? esc(openCamp().name) + ' · en cours' : 'Aucune campagne ouverte'}<span id="sync" role="status">${etatSync()}</span></small></h1>
       <div class="who"><span><b>${esc(S.me.name)}</b><br><span class="small">${ROLES[S.me.role]}</span></span><button class="btn" style="min-height:44px" data-act="logout">Déconnexion</button></div>
@@ -1750,11 +1786,12 @@ function render() {
   </div>
   <nav class="nav" aria-label="Navigation"><div class="nav-in" style="grid-template-columns:repeat(${navs.length},minmax(0,1fr))">${navs.map(([k, l, ic]) => `<button data-act="nav" data-id="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${ic}${l}${k === 'valid' && pend ? `<span class="pill">${pend}</span>` : ''}${k === 'articles' && isAdmin() && S.articles.some((a) => a.pending) ? `<span class="pill">${S.articles.filter((a) => a.pending).length}</span>` : ''}</button>`).join('')}</div></nav>
   ${S.zoneId ? panelZone() : ''}
-  ${S.sheet === 'add' ? sheetAdd() : ''}${S.sheet === 'newArt' ? sheetNewArt() : ''}${S.sheet === 'editArt' ? sheetEditArt() : ''}${S.sheet === 'reco' ? sheetReco() : ''}${S.sheet === 'newUser' ? sheetNewUser() : ''}
+  ${S.sheet === 'add' ? sheetAdd() : ''}${S.sheet === 'newArt' ? sheetNewArt() : ''}${S.sheet === 'editArt' ? sheetEditArt() : ''}${S.sheet === 'reco' ? sheetReco() : ''}${S.sheet === 'newUser' ? sheetNewUser() : ''}${S.sheet === 'prodEmb' ? sheetProdEmb() : ''}
   ${S.placing ? placeOverlay() : ''}
   ${S.toast ? `<div class="toast" role="status">${esc(S.toast)}</div>` : ''}`;
   if (S.placing) bindPlace();
   if ($('.panel-body')) $('.panel-body').scrollTop = panelScroll;
+  if (sheetScroll && $('.sheet h3') && $('.sheet h3').textContent === sheetTitre) ['.sheet', '.sheet-body'].forEach((s, i) => { $(s).scrollTop = sheetScroll[i]; });
   if (keepId && document.getElementById(keepId)) { const el = document.getElementById(keepId); el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); }
 }
 
@@ -1906,7 +1943,7 @@ const actions = {
     if (!canCount(z)) { toast('Cette zone ne vous est pas attribuée.'); return; }
     prendreZone(z.id);
   },
-  finish: () => { const z = zoneById(S.zoneId); z.status = 'done'; z.who = S.user; z.uid = S.me.uid; S.zoneId = null; toast('Zone ' + z.id + ' comptée.'); },
+  finish: () => { const z = zoneById(S.zoneId); z.status = 'done'; z.who = S.user; z.uid = S.me.uid; S.zoneId = null; toast(isProd() ? 'Stock déclaré, merci !' : 'Zone ' + z.id + ' comptée.'); },
   reopen: () => { const z = zoneById(S.zoneId); z.status = 'busy'; z.who = S.user; z.uid = S.me.uid; toast('Zone rouverte.'); },
   unlock: () => { const z = zoneById(S.zoneId); z.status = 'free'; z.who = ''; z.uid = ''; toast('Zone débloquée.'); },
   inc: (el) => { S.counts[el.dataset.key] = (S.counts[el.dataset.key] || 0) + 1; render(); },
@@ -1917,7 +1954,7 @@ const actions = {
   addCat: (el) => { S.addCat = el.dataset.id; S.search = ''; S.addFam = 'all'; render(); },
   addFam: (el) => { S.addFam = el.dataset.id; render(); },
   openNewArt: () => { if (S.artTab === 'cond') { S.conds.push({ id: newId(), name: 'Nouveau conditionnement', poids: 0, embId: 0, pcb: 1, colisDef: 0 }); render(); return; } S.sheet = 'newArt'; S.naZones = []; S.addCat = S.artTab === 'mp' ? 'mp' : S.artTab === 'emb' ? 'emb' : null; render(); },
-  closeSheet: () => { S.sheet = null; S.reco = null; S.nu = null; render(); },
+  closeSheet: () => { S.sheet = null; S.reco = null; S.nu = null; S.pe = null; render(); },
   addExisting: (el) => { const a = artById(Number(el.dataset.id)); focusArticle(a); toast(a.name + ' ajouté à la zone.'); },
   naZone: (el) => { const z = el.dataset.id; S.naZones = S.naZones.includes(z) ? S.naZones.filter((x) => x !== z) : S.naZones.concat(z); el.setAttribute('aria-pressed', S.naZones.includes(z)); },
   createArt: (el) => {
@@ -2025,10 +2062,7 @@ const actions = {
   uActif: (el) => { const u = userById(el.dataset.u); saveUser(u.uid, { actif: !u.actif }); },
   uZone: (el) => { const u = userById(el.dataset.u); const z = el.dataset.id; saveUser(u.uid, { zones: u.zones.includes(z) ? u.zones.filter((x) => x !== z) : u.zones.concat(z) }); },
   uArt: (el) => { const u = userById(el.dataset.u); const a = Number(el.dataset.id); saveUser(u.uid, { arts: u.arts.includes(a) ? u.arts.filter((x) => x !== a) : u.arts.concat(a) }); },
-  uNewZone: (el) => {
-    const u = userById(el.dataset.u); let n = 1; while (zoneById('PR' + n)) n++;
-    S.zones.push(zoneProducteur('PR' + n, u.societe)); saveUser(u.uid, { zones: u.zones.concat('PR' + n) }); toast('Zone PR' + n + ' créée pour ' + u.societe + '.');
-  },
+  uEmb: (el) => { S.pe = { uid: el.dataset.u, q: '' }; S.sheet = 'prodEmb'; render(); },
   impPick: () => $('#csvInput').click(),
   impCancel: () => { S.imp = null; render(); },
   impGo: () => impGo(),
@@ -2050,7 +2084,7 @@ const actions = {
       zoneArticles(z.id).forEach(({ a }) => {
         if (a.cat === 'mp') return;
         const q = S.counts[z.id + '|' + a.id];
-        if (q) { const p = q * (Number(a.pcs) || 1); body.push({ k: 'emb', a, c: [z.id, a.ref, a.inv || '', a.name, 'Emballage vide', '', q, a.unit, p, '', '', z.who, r3(prixPiece(a)), 'pièce', r3(p * prixPiece(a))] }); }
+        if (q) { const p = q * (Number(a.pcs) || 1); body.push({ k: 'emb', a, c: [z.id, a.ref, a.inv || '', a.name, z.owner ? 'Emballage vide chez ' + z.owner : 'Emballage vide', '', q, a.unit, p, '', '', z.who, r3(prixPiece(a)), 'pièce', r3(p * prixPiece(a))] }); }
       });
     });
     S.lines.filter(hasQty).forEach((l) => {
@@ -2244,6 +2278,7 @@ document.addEventListener('input', (e) => {
   if (t.dataset.cpoids) { condById(Number(t.dataset.cpoids)).poids = Number(t.value) || 0; }
   if (t.dataset.cpcb) { condById(Number(t.dataset.cpcb)).pcb = Math.max(1, Number(t.value) || 1); }
   if (t.hasAttribute('data-zsearch')) { S.zSearch = t.value; render(); }
+  if (t.hasAttribute('data-pesearch')) { S.pe.q = t.value; render(); }
   if (t.hasAttribute('data-asearch')) { S.artSearch = t.value; render(); }
   if (t.hasAttribute('data-search')) { S.search = t.value; $('#others').innerHTML = othersList(filteredOthers()); }
 });
@@ -2251,7 +2286,6 @@ document.addEventListener('change', (e) => {
   const t = e.target; planSync();
   if (t.dataset.zcode !== undefined) { if (!renameZone(t.dataset.zcode, t.value)) t.value = t.dataset.zcode; render(); }
   if (t.dataset.zpage !== undefined) { const z = zoneById(t.dataset.zpage); z.page = Number(t.value); z.x = z.y = z.w = z.h = 0; delete z.pts; render(); }
-  if (t.dataset.zowner !== undefined) { const z = zoneById(t.dataset.zowner); z.owner = t.value || undefined; render(); }
   if (t.hasAttribute('data-ncdate')) { const n = $('#nc-name'); if (n) n.value = 'Inventaire au ' + frDate(t.value); }
   if (t.dataset.usoc) { const v = t.value.trim(), u = userById(t.dataset.usoc); if (v && u) { S.zones.forEach((z) => { if (z.owner === u.societe && u.zones.includes(z.id)) { if (z.name === 'Stock ' + z.owner) z.name = 'Stock ' + v; z.owner = v; } }); saveUser(u.uid, { societe: v, name: v }); } render(); }
   if (t.dataset.nu === 'role') render();

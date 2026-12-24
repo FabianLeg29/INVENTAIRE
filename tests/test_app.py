@@ -87,7 +87,7 @@ def test_vue_producteur(page):
     labels = page.locator("[data-act=nav]").all_inner_texts()
     assert len(labels) == 2
     campagne(page)
-    page.wait_for_selector("text=Stock EARL Exemple")
+    page.wait_for_selector("text=Stock chez vous")
     assert page.evaluate("S.zones.map(z => z.id)") == ["PR1"]
 
 
