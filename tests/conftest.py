@@ -150,6 +150,8 @@ def ouvrir_vide(browser, comptes):
         ctx.route("https://cdn.jsdelivr.net/npm/firebase@*/**", lambda r: r.fulfill(
             path=ROOT / "node_modules" / "firebase" / r.request.url.split("/")[-1],
             content_type="text/javascript", headers={"Access-Control-Allow-Origin": "*"}))
+        ctx.route("https://cdn.jsdelivr.net/npm/xlsx-js-style@*/**", lambda r: r.fulfill(
+            path=ROOT / "node_modules" / "xlsx-js-style" / "dist" / "xlsx.bundle.js", content_type="text/javascript"))
         pg = ctx.new_page()
         pg.js_errors = []
         pg.on("pageerror", lambda e: pg.js_errors.append(str(e)))

@@ -219,6 +219,7 @@ table.mp td:first-child{width:28%}
 <body>
 <div id="app"></div>
 <input type="file" id="photoInput" accept="image/*" capture="environment" class="sr" aria-hidden="true" tabindex="-1">
+<input type="file" id="prixInput" accept=".xlsx,.xls,.csv" class="sr" aria-hidden="true" tabindex="-1">
 <input type="file" id="csvInput" accept=".csv,text/csv,text/plain" class="sr" aria-hidden="true" tabindex="-1">
 <input type="file" id="planInput" accept="image/*" class="sr" aria-hidden="true" tabindex="-1">
 
@@ -772,8 +773,9 @@ function totals() {
 /* ---------- Administration : accès ---------- */
 function viewAdmin() {
   const tab = S.adminTab || 'camp';
-  const tabs = tabsHTML('adminTab', tab, null, [['camp', 'Campagnes'], ['acces', 'Accès'], ['zones', 'Zones'], ['import', 'Import frigo']]);
+  const tabs = tabsHTML('adminTab', tab, null, [['camp', 'Campagnes'], ['acces', 'Accès'], ['zones', 'Zones'], ['import', 'Import frigo']].concat(isAdmin() ? [['prix', 'Prix']] : []));
   if (tab === 'camp') return `<div style="margin-bottom:14px">${tabs}</div>` + viewCampaigns();
+  if (tab === 'prix' && isAdmin()) return `<div style="margin-bottom:14px">${tabs}</div>` + viewPrix();
   if (tab === 'import') return `<div style="margin-bottom:14px">${tabs}</div>` + viewImport();
   if (tab === 'zones') return `<div style="margin-bottom:14px">${tabs}</div>` + viewZonesAdmin();
   const mps = S.articles.filter((a) => a.cat === 'mp');
@@ -1039,7 +1041,7 @@ function startAuth() {
   FB.auth.onAuthStateChanged((user) => {
     stopListen(); stopReglages(); viderDonnees();
     S.auth = user ? 'load' : 'out';
-    S.me = null; S.user = ''; S.users = []; S.zoneId = null; S.sheet = null; S.nu = null; S.placing = null; S.imp = null; S.viewCamp = null; S.lgBusy = false;
+    S.me = null; S.user = ''; S.users = []; S.zoneId = null; S.sheet = null; S.nu = null; S.placing = null; S.imp = null; S.px = null; S.viewCamp = null; S.lgBusy = false;
     if (user) FB.stopMe = FB.db.collection('users').doc(user.uid).onSnapshot((d) => onProfil(user, d), (e) => refuse(fbErreur(e)));
     render();
   });
@@ -1626,6 +1628,81 @@ function impRefresh() {
   uniq(col('cond')).forEach((v) => { cm[v] = v in S.imp.condMap ? S.imp.condMap[v] : guessCond(v); });
   S.imp.zoneMap = zm; S.imp.prodMap = pm; S.imp.condMap = cm;
 }
+/* ---------- Mise à jour des prix (administrateur) ---------- */
+const PX_FIELDS = [
+  ['code', 'Code article', ['code', 'codearticle', 'reference', 'ref', 'codeemballage']],
+  ['inv', 'Code inventaire', ['codeinventaire', 'codeinv', 'inventaire']],
+  ['nom', 'Désignation', ['designation', 'libelle', 'nom', 'article']],
+  ['prix', 'Nouveau prix', ['nouveauprix', 'prixdachat', 'prixachat', 'prixunitaire', 'prixparpiece', 'prixpiece', 'prix', 'tarif', 'pu']],
+  ['unite', 'Unité du prix', ['ufactachat', 'uniteprix', 'unite']]
+];
+const pxCle = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toUpperCase(); // garde « + » : PANIERE et PANIERE + sont deux articles
+// '' = case vide ; NaN = illisible.
+function pxNombre(v) {
+  if (typeof v === 'number') return v;
+  let s = String(v ?? '').replace(/[\s\u00a0\u202f€]/g, ''); if (!s) return '';
+  if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '') : s.replace(/,/g, '');
+  return /^-?\d*[.,]?\d+$/.test(s) ? Number(s.replace(',', '.')) : NaN;
+}
+function pxStart(name, lignes) {
+  const rows = lignes.filter((l) => l.some((c) => String(c ?? '').trim() !== ''));
+  // La ligne des titres n'est pas toujours la première du tableau.
+  const note = (l) => PX_FIELDS.filter(([, , mots]) => l.some((c) => mots.includes(norm(c)))).length;
+  let h = 0; rows.slice(0, 15).forEach((l, i) => { if (note(l) > note(rows[h])) h = i; });
+  if (rows.length < h + 2) { toast('Aucune ligne trouvée dans ce fichier.'); return; }
+  const n = Math.max(...rows.map((l) => l.length));
+  const headers = Array.from({ length: n }, (_, i) => String(rows[h][i] ?? '').trim() || 'Colonne ' + (i + 1)), map = {};
+  PX_FIELDS.forEach(([k, , mots]) => { map[k] = -1; mots.some((m) => (map[k] = headers.findIndex((x) => norm(x) === m)) >= 0); });
+  S.px = { name, headers, rows: rows.slice(h + 1), map, choix: {} }; render();
+}
+// Compare le tableau aux articles, sans rien modifier.
+function pxCompare() {
+  const { rows, map: m } = S.px, emb = S.articles.filter((a) => a.cat === 'emb' && !a.pending), cel = (l, k) => m[k] < 0 ? '' : l[m[k]] ?? '';
+  const res = { change: [], pareil: 0, vide: 0, souci: [] }, par = new Map();
+  rows.forEach((l) => {
+    const code = pxCle(cel(l, 'code')), inv = pxCle(cel(l, 'inv')), nom = pxCle(cel(l, 'nom')), prix = pxNombre(cel(l, 'prix'));
+    const lib = [code || inv, nom].filter(Boolean).join(' · ') || 'Ligne sans nom', souci = (msg) => res.souci.push([lib, msg]);
+    if (prix === '' || prix === 0) { res.vide++; return; }
+    if (!(prix > 0)) { souci('prix illisible : « ' + cel(l, 'prix') + ' »'); return; }
+    let c = code ? emb.filter((a) => pxCle(a.ref) === code) : [];
+    if (!c.length && inv) c = emb.filter((a) => pxCle(a.inv) === inv);
+    if (!c.length && nom) c = emb.filter((a) => pxCle(a.name) === nom);
+    if (c.length !== 1) { souci(c.length ? 'plusieurs articles correspondent' : 'article introuvable dans l’application'); return; }
+    const x = par.get(c[0]) || { a: c[0], prix, unite: String(cel(l, 'unite')).trim(), conflit: false };
+    if (x.prix !== prix) x.conflit = true;
+    par.set(c[0], x);
+  });
+  par.forEach((x) => {
+    const avant = Number(x.a.prix) || 0;
+    if (x.conflit) { res.souci.push([x.a.ref + ' · ' + x.a.name, 'plusieurs prix différents dans le tableau']); return; }
+    if (Math.abs(avant - x.prix) < 1e-9) { res.pareil++; return; }
+    const pct = avant ? Math.round((x.prix - avant) / avant * 100) : null, gros = pct !== null && Math.abs(pct) >= 50;
+    res.change.push({ a: x.a, avant, prix: x.prix, unite: x.unite, pct, gros, ok: S.px.choix[x.a.id] ?? !gros });
+  });
+  return res;
+}
+function viewPrix() {
+  const titre = '<div class="section-title"><h2>Mise à jour des prix</h2>';
+  if (!S.px) return titre + `</div>
+    <p class="muted" style="margin-top:0">Choisissez votre tableau de prix (Excel ou CSV). Vous verrez l’ancien et le nouveau prix de chaque emballage avant de valider. Rien ne change tant que vous n’avez pas validé.</p>
+    <button class="btn primary" data-act="pxPick">Choisir un tableau</button>
+    <div class="help" style="margin-top:14px">Le tableau doit contenir une colonne avec le code de l’article et une colonne avec le <b>prix par pièce</b>. Une case vide ou à zéro ne change pas le prix actuel.</div>`;
+  const px = S.px, pret = px.map.prix >= 0 && ['code', 'inv', 'nom'].some((k) => px.map[k] >= 0);
+  const cols = `<details ${pret ? '' : 'open'} style="margin-bottom:14px"><summary style="cursor:pointer;padding:10px 0;font-weight:600">Colonnes utilisées</summary><div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${PX_FIELDS.map(([k, l]) => `<label class="mini"><span>${l}</span><select data-pxmap="${k}"><option value="-1">— aucune —</option>${px.headers.map((h, i) => `<option value="${i}" ${px.map[k] === i ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></label>`).join('')}</div></details>`;
+  const tete = titre + `<button class="btn" data-act="pxCancel">Annuler</button></div><p class="small muted" style="margin-top:0">${esc(px.name)} · ${px.rows.length} lignes lues</p>` + cols;
+  if (!pret) return tete + '<div class="banner busy"><span>Indiquez la colonne du nouveau prix et au moins une colonne pour reconnaître l’article (code, code inventaire ou désignation).</span></div>';
+  const r = pxCompare(), n = r.change.filter((x) => x.ok).length, gros = r.change.filter((x) => x.gros).length;
+  return tete + `
+    <div class="help" style="margin-bottom:12px"><b>${r.change.length} prix à changer</b> · ${r.pareil} identiques · ${r.vide} sans prix (ignorés) · ${r.souci.length} à vérifier</div>
+    ${gros ? `<div class="banner busy" style="margin-bottom:12px"><span><b>${gros} prix ${gros > 1 ? 'changent' : 'change'} de 50 % ou plus.</b> Par prudence, ils ne sont pas cochés : vérifiez qu’il s’agit bien du prix par pièce, puis cochez-les.</span></div>` : ''}
+    ${r.change.length ? `<div class="table-box"><table><thead><tr><th>Appliquer</th><th>Emballage</th><th style="text-align:right">Prix actuel</th><th style="text-align:right">Nouveau prix</th><th style="text-align:right">Écart</th></tr></thead><tbody>${r.change.map((x) => `<tr ${x.gros ? 'style="background:var(--busy-soft);color:var(--busy-ink)"' : ''}>
+      <td><button class="zchip" data-act="pxChoix" data-id="${x.a.id}" data-v="${x.ok ? '' : '1'}" aria-pressed="${x.ok}" aria-label="Appliquer le prix de ${esc(x.a.name)}">${x.ok ? 'Oui' : 'Non'}</button></td>
+      <td><b>${esc(x.a.name)}</b><br><span class="item-meta">${esc(x.a.ref)}${x.unite && !/^pi[eè]ces?$/i.test(x.unite) ? ' · prix indiqué par ' + esc(x.unite.toLowerCase()) : ''}</span></td>
+      <td class="num">${x.avant ? eur(x.avant) : 'aucun'}</td><td class="num"><b>${eur(x.prix)}</b></td><td class="num">${x.pct === null ? 'nouveau' : (x.pct > 0 ? '+' : '') + x.pct + ' %'}</td></tr>`).join('')}</tbody></table></div>
+    <button class="btn primary block" style="margin-top:14px" data-act="pxApply" ${n ? '' : 'disabled'}>Mettre à jour ${n} prix</button>
+    <p class="small muted">Un inventaire en cours sera recalculé avec les nouveaux prix.</p>` : '<div class="empty">Tous les prix reconnus sont déjà à jour.</div>'}
+    ${r.souci.length ? `<h3 style="font-size:19px;margin:20px 0 8px">Lignes à vérifier (non appliquées)</h3><div class="table-box"><table><tbody>${r.souci.map(([l, m]) => `<tr><td>${esc(l)}</td><td>${esc(m)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+}
 function viewImport() {
   const hist = (S.imports || []);
   const histHTML = hist.length ? `<h3 style="font-size:19px;margin:20px 0 8px">Imports enregistrés</h3><div class="table-box"><table style="min-width:0"><thead><tr><th>Fichier</th><th>Cellules validées</th><th>Date</th><th style="text-align:right">Lignes</th><th></th></tr></thead><tbody>
@@ -2071,6 +2148,14 @@ const actions = {
   uZone: (el) => { const u = userById(el.dataset.u); const z = el.dataset.id; saveUser(u.uid, { zones: u.zones.includes(z) ? u.zones.filter((x) => x !== z) : u.zones.concat(z) }); },
   uArt: (el) => { const u = userById(el.dataset.u); const a = Number(el.dataset.id); saveUser(u.uid, { arts: u.arts.includes(a) ? u.arts.filter((x) => x !== a) : u.arts.concat(a) }); },
   uEmb: (el) => { S.pe = { uid: el.dataset.u, q: '' }; S.sheet = 'prodEmb'; render(); },
+  pxPick: () => $('#prixInput').click(),
+  pxCancel: () => { S.px = null; render(); },
+  pxChoix: (el) => { S.px.choix[el.dataset.id] = !!el.dataset.v; render(); },
+  pxApply: () => {
+    if (!isAdmin() || !S.px) return;
+    const l = pxCompare().change.filter((x) => x.ok); l.forEach((x) => { x.a.prix = x.prix; });
+    S.px = null; toast(l.length + ' prix mis à jour.'); render();
+  },
   impPick: () => $('#csvInput').click(),
   impCancel: () => { S.imp = null; render(); },
   impGo: () => impGo(),
@@ -2299,6 +2384,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.nu === 'role') render();
   if (t.dataset.urole) { const u = userById(t.dataset.urole); saveUser(u.uid, t.value === 'producteur' ? { role: t.value, zones: [], arts: u.arts || [], societe: u.societe || u.name } : { role: t.value, zones: [] }); }
   if (t.dataset.impopt) { const k = t.dataset.impopt; S.imp[k] = (k === 'skipSorti' || k === 'validZones') ? t.checked : Number(t.value); render(); }
+  if (t.dataset.pxmap && S.px) { S.px.map[t.dataset.pxmap] = Number(t.value); S.px.choix = {}; render(); }
   if (t.dataset.impmap) { S.imp.map[t.dataset.impmap] = Number(t.value); impRefresh(); render(); }
   if (t.dataset.impval) { const k = { zone: 'zoneMap', prod: 'prodMap', cond: 'condMap' }[t.dataset.impval]; S.imp[k][t.dataset.v] = t.value; }
   if (t.dataset.line && (t.dataset.f === 'condId' || t.dataset.f === 'colisEmbId')) render();
@@ -2316,6 +2402,23 @@ $('#photoInput').addEventListener('change', (e) => readImage(e.target, async (d)
   if (S.photoMode === 'reco') { recognize(d); return; }
   const a = artById(S.photoTarget); const img = await shrink(d, 480); if (a && artById(a.id)) setPhoto(a, img); render();
 }));
+$('#prixInput').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0]; if (!f || !isAdmin()) return;
+  const r = new FileReader();
+  r.onload = () => {
+    e.target.value = '';
+    try {
+      if (/\.csv$/i.test(f.name)) {
+        let txt = new TextDecoder('utf-8').decode(r.result); if (txt.includes('\uFFFD')) txt = new TextDecoder('windows-1252').decode(r.result);
+        const c = parseCSV(txt); pxStart(f.name, [c.headers].concat(c.rows)); return;
+      }
+      if (!window.XLSX) { toast('Lecture Excel indisponible : rechargez la page, ou enregistrez le tableau en CSV.'); return; }
+      const wb = XLSX.read(r.result, { type: 'array' });
+      pxStart(f.name, XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }));
+    } catch (err) { toast('Ce fichier n’a pas pu être lu. Choisissez un tableau Excel ou CSV.'); }
+  };
+  r.readAsArrayBuffer(f);
+});
 $('#csvInput').addEventListener('change', (e) => {
   const f = e.target.files && e.target.files[0]; if (!f) return;
   const r = new FileReader();

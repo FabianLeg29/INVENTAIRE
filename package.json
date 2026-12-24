@@ -3,6 +3,7 @@
   "description": "Outils de test uniquement : l'application elle-même n'a pas besoin de npm.",
   "devDependencies": {
     "firebase": "13.5.1",
-    "firebase-tools": "15.40.0"
+    "firebase-tools": "15.40.0",
+    "xlsx-js-style": "1.2.0"
   }
 }

@@ -20,7 +20,7 @@ Le porteur du projet se dit **novice en informatique** : expliquer simplement, e
 - **Passage en vraie application, par étapes validées une à une par le porteur** : 1. connexion réelle (faite), 2. réglages (faite), 3. comptages (faite), 4. campagnes, 5. mise en ligne, 6. test pilote.
 - **Firebase** : projet `inventaire-leg`, formule gratuite Spark, Firestore à Paris (`europe-west9`). Hébergement : GitHub Pages, branche `main`, dossier racine, https://fabianleg29.github.io/INVENTAIRE/ : **tout ce qui arrive dans `main` est en ligne** quelques minutes après. Pas de Firebase Storage : photos en petit format dans Firestore. Aucun lien avec le projet du plan de stockage.
 - **Enregistré** : comptes, réglages, campagne ouverte, comptages, imports frigo. **Pas encore** : la clôture (`CLOTURE_ACTIVE = false`), dont l’archive figée doit être enregistrée à l’étape 4. `index.html` ne contient plus aucune donnée (ni prix, ni article, ni plan, ni archive du 30/09) : tout vient de Firebase.
-- Demandes du porteur : **aucun inventaire d’essai ne doit rester** au vrai démarrage (campagnes, comptages, demandes d’articles et comptes d’essai) ; essai en ligne sur 2 zones d’abord ; prévoir une **zone réservée à l’administrateur pour importer un tableau de mise à jour des prix** (à faire ; les prix actuels sont conservés).
+- Demandes du porteur : **aucun inventaire d’essai ne doit rester** au vrai démarrage (campagnes, comptages, demandes d’articles et comptes d’essai) ; essai en ligne sur 2 zones d’abord.
 - Dépendances chargées par CDN : `xlsx-js-style@1.2.0` (export Excel), `firebase@13.5.1` (fichiers `compat`, avec empreinte `integrity` à recalculer à chaque changement de version) et les polices Barlow (Google Fonts).
 
 ## Connexion et droits
@@ -71,6 +71,7 @@ Principes à respecter :
 
 - Un clic sur un élément `data-act="xxx"` appelle `actions.xxx(el)` puis `render()`. Ajouter une action = ajouter une entrée dans `actions`.
 - Toujours échapper le texte utilisateur avec `esc()` dans les templates.
+- **Mise à jour des prix** : Admin › Prix (`viewPrix()`, `pxCompare()`), administrateur seulement. Tableau Excel ou CSV, rapproché par code, puis code inventaire, puis désignation ; aperçu obligatoire ; une case vide ou à zéro ne change rien ; un écart de 50 % ou plus n’est pas coché d’office.
 - Les prix ne s’affichent que si `canPrice()` (= administrateur / comptabilité).
 - Seul l’administrateur crée des articles ; compteurs et responsables envoient une **demande** (`pending`) validée ensuite.
 - Pas d’étape de validation du conditionné (décision du porteur). `viewValidation()` est un reste inutilisé, supprimable.
